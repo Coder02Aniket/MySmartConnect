@@ -28,6 +28,14 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      # Keep the same debug signing key across cloud builds so new APKs install in place
+      # (`adb install -r`) without uninstalling and losing prefs / Notification Access.
+      - name: Cache debug signing keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Run pure-Kotlin protocol tests
         run: gradle :protocol:test --no-daemon
 

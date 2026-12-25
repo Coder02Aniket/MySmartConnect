@@ -72,6 +72,8 @@ class BleManager(private val context: Context) {
     private var scanning = false
     private var nextFrameId = 1L
     private var heartbeatActive = false
+    /** Incremented on every live-nav send/stop so a stale delayed `5B 4F` text is dropped. */
+    private var navTextGeneration = 0
 
     @Volatile
     private var riderName: String = "RIDER"
@@ -539,9 +541,18 @@ class BleManager(private val context: Context) {
             stage = 0,
         )
         val txt = RoninPacketBuilder.buildNavText(guidance.lcdText)
+        val generation = synchronized(gattLock) { ++navTextGeneration }
         handler.post {
+            if (synchronized(gattLock) { navTextGeneration } != generation) return@post
             sendToRoninWriteChar(ctrl)
-            handler.postDelayed({ sendToRoninWriteChar(txt) }, 350L)
+            handler.postDelayed(
+                {
+                    if (synchronized(gattLock) { navTextGeneration } == generation) {
+                        sendToRoninWriteChar(txt)
+                    }
+                },
+                350L,
+            )
         }
     }
 
@@ -551,6 +562,7 @@ class BleManager(private val context: Context) {
      * from the captured field meaning; if the cluster ignores it, the last turn simply stays.
      */
     fun sendLiveNavigationStopped() {
+        synchronized(gattLock) { navTextGeneration++ }
         val ctrl = RoninPacketBuilder.buildNavControl(
             distanceToTurnMeters = 0,
             etaMinutes = 0,
