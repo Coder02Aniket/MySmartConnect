@@ -1,6 +1,6 @@
 # 2026 TVS Ronin Mid — Hardware-Verified BLE Protocol Specification
 
-> **Status:** Hardware-verified on a real **2026 TVS Ronin Mid** (`U368`, vehicle ID `25`) using a Poco F7 (Android 16) Bluetooth HCI snoop capture (`btsnoop_hci_261225_092634.log`, 625 ATT frames). Personal rider name, street/locality text, and exact bike MAC have been redacted below.
+> **Status:** Hardware-verified on a real **2026 TVS Ronin Mid** (`U368`, vehicle ID `25`) using an Android 16 Bluetooth HCI snoop capture (`btsnoop_hci_261225_092634.log`, 625 ATT frames). Personal rider name, street/locality text, and exact bike MAC have been redacted below.
 
 ## 1. GATT Layer (Verified)
 

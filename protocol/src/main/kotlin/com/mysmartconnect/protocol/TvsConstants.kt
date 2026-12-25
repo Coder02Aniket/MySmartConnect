@@ -2,7 +2,7 @@ package com.mysmartconnect.protocol
 
 /**
  * Hardware-verified BLE constants for the 2026 TVS Ronin Mid (U368 SmartXonnect cluster).
- * Verified from Poco F7 HCI snoop capture (see docs/RONIN_2026_PROTOCOL.md).
+ * Verified from an Android Bluetooth HCI snoop capture (see docs/RONIN_2026_PROTOCOL.md).
  */
 object TvsConstants {
     const val SERVICE_UUID = "5456534d-5647-5341-5342-454e544f5251"

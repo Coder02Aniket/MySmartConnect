@@ -9,11 +9,16 @@ $ErrorActionPreference = "Stop"
 
 $adb = "adb"
 if (-not (Get-Command adb -ErrorAction SilentlyContinue)) {
-    $candidate = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe"
-    if (Test-Path $candidate) {
+    $candidates = @()
+    if ($env:ANDROID_HOME) { $candidates += (Join-Path $env:ANDROID_HOME "platform-tools\adb.exe") }
+    if ($env:ANDROID_SDK_ROOT) { $candidates += (Join-Path $env:ANDROID_SDK_ROOT "platform-tools\adb.exe") }
+    $candidates += (Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe")
+    $candidates += (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe")
+    $candidate = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if ($candidate) {
         $adb = $candidate
     } else {
-        throw "adb not found. Install Google.PlatformTools: winget install Google.PlatformTools"
+        throw "adb not found. Install Android platform-tools and add it to PATH (or set ANDROID_HOME)."
     }
 }
 

@@ -22,7 +22,7 @@ if (-not $token) {
     }
 }
 if (-not $token) {
-    throw "No GitHub credential found. Run: & 'C:\Program Files\Git\ucrt64\bin\git-credential-manager.exe' github login --web --username YOUR_USERNAME  (or set GITHUB_TOKEN)"
+    throw "No GitHub credential found. Run 'gh auth login' or 'git credential-manager github login --web', or set GITHUB_TOKEN"
 }
 
 $headers = @{

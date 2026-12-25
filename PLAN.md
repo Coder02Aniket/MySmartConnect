@@ -1,9 +1,9 @@
 # MySmartConnect — Custom Companion App Plan (2026 TVS Ronin Mid)
 
 **Target Motorcycle:** 2026 TVS Ronin Mid (SmartXonnect round LCD cluster)  
-**Target Phone:** Poco F7 (Xiaomi HyperOS / Android 15)  
+**Target Phone:** Android phone (Android 8.0+; verified on Android 16 / HyperOS)  
 **Approach:** Clean native Android build (Kotlin + Jetpack Compose, 100% local, no TVS account or cloud telemetry)  
-**Workspace:** `D:\CDING\MySmartConnect`
+**Workspace:** repository root
 
 ---
 
@@ -15,7 +15,7 @@ Replace the official TVS Connect app with a fast, reliable, privacy-first Androi
 The Ronin's round digital LCD cannot render graphical map images. Instead, SmartXonnect displays **Turn-by-Turn (TBT)** navigation using built-in directional arrow icons, a distance readout, and a short alphanumeric text strip.
 
 Our app uses **Turn-by-Turn Mirroring**:
-- You navigate normally in **Google Maps**, **Waze**, or **Organic Maps** on your Poco F7.
+- You navigate normally in **Google Maps** on your phone.
 - Our `NotificationListenerService` reads the active navigation notification (maneuver arrow/text, distance, street name, ETA) and translates it into native Ronin BLE frames in real time.
 - You get Google Maps' routing and live traffic directly on the Ronin LCD without using TVS Connect's built-in maps.
 
@@ -55,15 +55,15 @@ Our app uses **Turn-by-Turn Mirroring**:
 
 ### Tech Stack
 - **Language & UI:** Kotlin, Jetpack Compose, Material 3 (High-Contrast Day + True-Black AMOLED Night themes)
-- **BLE Layer:** Native Android `BluetoothGatt` + Coroutines/Flow + Android 15 `connectedDevice` Foreground Service (`CompanionDeviceManager` support)
-- **Persistence:** Room DB (trips, fuel/service logs, parked pins) + Jetpack DataStore (preferences, saved bike MAC)
-- **Protocol Tooling (`tools/`):** Zero-dependency **Node.js** scripts (using the Node.js already installed on this PC) to unpack and decode Android Bluetooth HCI captures (`btsnoop_hci.log`)
+- **BLE Layer:** Native Android `BluetoothGatt` + Coroutines/Flow + `connectedDevice` Foreground Service
+- **Persistence:** Local storage (SharedPreferences currently; planned local DB for trips, fuel/service logs, parked pins) + saved bike MAC
+- **Protocol Tooling (`tools/`):** Zero-dependency **Node.js** scripts to unpack and decode Android Bluetooth HCI captures (`btsnoop_hci.log`)
 
 ### Planned Directory Structure
 ```text
-D:\CDING\MySmartConnect\
+<repository root>\
 ├── PLAN.md                        # This plan
-├── captures\                      # Drop Poco F7 bugreport .zip / btsnoop_hci.log here (gitignored)
+├── captures\                      # Drop Android bugreport .zip / btsnoop_hci.log here (gitignored)
 ├── docs\
 │   └── RONIN_2026_PROTOCOL.md     # Verified GATT UUIDs, frame IDs, checksum/XOR/handshake spec
 ├── tools\
@@ -76,27 +76,21 @@ D:\CDING\MySmartConnect\
         │   ├── ble\               # RoninBleService, serialized write queue, auto-reconnect watchdog
         │   ├── bridge\            # MapsNotificationListener, arrow bitmap classifier, Call/WhatsApp filter, handlebar actions
         │   ├── data\              # Room DB (trips, maintenance, parked location) & DataStore settings
-        │   └── ui\                # Dashboard, Navigation Preview, Trips, Diagnostics/Hex Log, HyperOS Setup Helper, Settings
+        │   └── ui\                # Dashboard, Navigation Preview, Trips, Diagnostics/Hex Log, OEM Setup Helper, Settings
         └── test\                  # Pure-JVM unit tests verifying every packet byte-for-byte against captured frames
 ```
 
 ---
 
-## 4. Development & APK Build Options (PC Environment)
-
-Detected tools already installed on this Windows PC:
-- **JDK 21** (Amazon Corretto) — ready for Gradle 8.x / Kotlin builds
-- **Node.js** — ready for `btsnoop` log parsing scripts
-- **Git** & **winget** — ready for version control and CLI installs
-- *Not installed yet:* Android SDK / ADB (heavy Android Studio is **not** required)
+## 4. Development & APK Build Options
 
 ### Selected APK Build Workflow
-- **Option B — GitHub Actions Cloud Builds (Selected):**
+- **GitHub Actions Cloud Builds:**
   - Push code to your GitHub repository.
-  - `.github/workflows/android-ci.yml` runs pure-Kotlin protocol tests (`:protocol:test`), Android unit tests (`:app:testDebugUnitTest`), and compiles `MySmartConnect-debug.apk` in the cloud (~2–3 min), uploading it as a downloadable artifact for your Poco F7.
-  - Zero Android SDK install required on this Windows PC.
+  - `.github/workflows/android-ci.yml` runs pure-Kotlin protocol tests (`:protocol:test`), Android unit tests (`:app:testDebugUnitTest`), and builds the signed release `MySmartConnect-release-apk` in the cloud (~2–3 min), uploading it as a downloadable artifact.
+  - No Android SDK install is required on your local machine.
 
-*(Option A — local CLI Android SDK with JDK 21 — remains available anytime if you ever want instant offline builds.)*
+*(A local Android SDK build with JDK 17+ remains available anytime if you want instant offline builds.)*
 
 ---
 
@@ -105,9 +99,9 @@ Detected tools already installed on this Windows PC:
 ### Phase 0 — 2026 Ronin Mid Protocol Capture & Verification *(First Priority)*
 Because 2025/2026 TVS clusters can vary in GATT UUIDs, frame IDs, XOR obfuscation (`0xEB`), byte order, text width, or AES-CTR handshake enforcement, we verify the exact wire protocol from your bike first.
 
-#### Poco F7 (HyperOS / Android 15) Capture Checklist (No ADB Needed)
+#### Android Phone Capture Checklist (No PC Needed)
 1. Enable **Developer Options** *(if not already)*:
-   - `Settings → About phone → tap OS version 7 times`
+   - `Settings → About phone → tap Build number 7 times` (varies by OEM)
 2. Enable **Bluetooth HCI snoop log**:
    - `Settings → Additional settings → Developer options → Enable Bluetooth HCI snoop log → Enabled`
    - Toggle **Bluetooth OFF → ON** to start a clean capture.
@@ -116,14 +110,14 @@ Because 2025/2026 TVS clusters can vary in GATT UUIDs, frame IDs, XOR obfuscatio
    - Start a short navigation route and trigger 1–2 turns *(captures maneuver codes, distance encoding, street text length)*
    - Trigger 1 incoming call and 1 SMS/WhatsApp notification *(if convenient)*
    - Press the handlebar **Voice Assist / Mode** button 2–3 times
-4. Export the log directly on the Poco F7:
-   - `Developer options → Take bug report → Interactive report → Report` *(or `Settings → About phone → Detailed info and specs → tap CPU 5 times` on HyperOS)*
-   - Copy the generated `.zip` from `Internal Storage/MIUI/debug_log/` (or share it) into `D:\CDING\MySmartConnect\captures\`.
+4. Export the log directly on the phone:
+   - `Developer options → Take bug report → Interactive report → Report` (menu location varies by OEM)
+   - Copy the generated `.zip` (or share it) into the repository's `captures/` folder.
    - Turn **Bluetooth HCI snoop log** back **OFF** afterward.
 5. Run `node tools/parse-btsnoop.mjs captures/<your-file>.zip` to generate `docs/RONIN_2026_PROTOCOL.md`.
 
 ### Phase 1 — Core BLE Engine & Diagnostics App
-- Scaffold the clean Gradle/Kotlin/Compose project in `D:\CDING\MySmartConnect`.
+- Scaffold the clean Gradle/Kotlin/Compose project.
 - Implement `protocol/` with full JVM unit tests matching every frame observed in Phase 0.
 - Implement `RoninBleService`:
   - Saved-MAC auto-reconnect (unfiltered scan fallback for first pairing)
@@ -131,7 +125,7 @@ Because 2025/2026 TVS clusters can vary in GATT UUIDs, frame IDs, XOR obfuscatio
   - Heartbeat / clock / phone battery / signal sync
   - Inbound telemetry decoding
 - Build the **Home (Connection + Live Telemetry)** and **Diagnostics (Live Hex Log + Redacted Export)** screens.
-- **Hardware Milestone 1:** Install APK on Poco F7, connect to 2026 Ronin Mid, confirm stable link, clock sync, and accurate live telemetry.
+- **Hardware Milestone 1:** Install the APK on an Android phone, connect to the 2026 Ronin Mid, confirm stable link, clock sync, and accurate live telemetry.
 
 ### Phase 2 — Navigation Mirroring, Smart Alerts & Handlebar Controls
 - Implement `MapsNotificationListener`:
@@ -143,8 +137,8 @@ Because 2025/2026 TVS clusters can vary in GATT UUIDs, frame IDs, XOR obfuscatio
 - Implement **Handlebar Button Action Mapper** (Gemini / Google Assistant, Media Play/Pause/Next, Voice Readback).
 - **Hardware Milestone 2:** Real test ride verifying turn arrows, distance countdown, street text, caller ID, and handlebar trigger.
 
-### Phase 3 — Riding Dashboard, Trip Logging & HyperOS Polish
-- Build **Poco F7 / HyperOS Setup Helper** screen with direct deep-links for:
+### Phase 3 — Riding Dashboard, Trip Logging & OEM Reliability Polish
+- Build an **Android / OEM Setup Helper** screen with direct deep-links for:
   - `Allow restricted settings` (required on Android 15 sideloaded APKs to enable Notification Access)
   - `Battery → No restrictions`
   - `Background autostart → ON`
@@ -159,4 +153,4 @@ Because 2025/2026 TVS clusters can vary in GATT UUIDs, frame IDs, XOR obfuscatio
 
 1. **v1 Feature Set:** Confirm if you want the full pack (Auto-connect + Google Maps TBT + Filtered Calls/WhatsApp + Handlebar remapping + Telemetry/Trip log + Parked pin + Hex Diagnostics) or a slimmer v1 first.
 2. **APK Build Workflow:** **Option A** (Lightweight local CLI Android SDK on this PC) or **Option B** (GitHub Actions cloud builds).
-3. **First Concrete Task:** Build `tools/parse-btsnoop.mjs` first so it's ready for your Poco F7 capture, and optionally scaffold the Android project right alongside it.
+3. **First Concrete Task:** Build `tools/parse-btsnoop.mjs` first so it's ready for your phone capture, and optionally scaffold the Android project right alongside it.

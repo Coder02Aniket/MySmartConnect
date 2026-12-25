@@ -1,113 +1,123 @@
 # MySmartConnect
 
-Custom, offline, privacy-first Android companion app for the **2026 TVS Ronin Mid** (SmartXonnect round LCD cluster), built for **Poco F7 / HyperOS**.
+Offline, privacy-first Android companion app for the **2026 TVS Ronin Mid** (SmartXonnect round LCD cluster, model `U368`).
+
+Works on any Android 8.0+ (API 26+) phone with Bluetooth LE. Verified on Android 16.
 
 No TVS account, no TVS servers, no cloud uploads — the app requests **no `INTERNET` permission**.
 
 ---
 
-## Current Status
+## Features
 
-- **Plan:** [`PLAN.md`](PLAN.md)
-- **Phase 0 tooling:** zero-dependency Node.js BTSnoop / Android bugreport parser (`tools/parse-btsnoop.mjs`) with self-test
-- **Phase 1 app scaffold:** Kotlin + Jetpack Compose Android app with:
-  - Unfiltered BLE scan (TVS clusters may not advertise a service UUID)
-  - Saved-MAC reconnect + auto-connect
-  - GATT service discovery, MTU 65 negotiation, automatic CCCD notification enabling
-  - Serialized GATT write queue for diagnostics
-  - Live **Hex Log** screen with timestamps, UUID, raw hex, and provisional XOR `0xEB` decoding
-  - Raw hex frame sender
-  - Poco F7 / HyperOS setup checklist screen
-- **Cloud CI:** GitHub Actions workflow runs protocol/unit tests and builds the signed **`MySmartConnect-release-apk`** in the cloud (no local Android SDK needed)
-- **Live features (verified on Poco F7 + 2026 Ronin Mid):** BLE telemetry dashboard, cluster controls (brightness, banner, caller alert, test nav), and live Google Maps turn-by-turn mirroring with a 500 ms keep-alive relay matching TVS Connect
-- **Next:** filtered Call/WhatsApp alerts, handlebar button remapping, trip logging
+- **Live telemetry dashboard** — speed, RPM, gear, throttle %, fuel level, odometer, Trip A/B, distance to empty, top speed, average mileage, engine/intake temperature, battery voltage and ride mode.
+- **Cluster controls** — backlight brightness, custom LCD banner, caller alert, test navigation frames and session reset, all from the same verified frame set.
+- **Google Maps turn-by-turn mirroring** — a local `NotificationListenerService` reads the Google Maps navigation notification and mirrors the maneuver, distance, ETA and short road/instruction text to the Ronin LCD. Frames are re-sent every 500 ms while navigating (same cadence as TVS Connect) so the current direction stays on screen until the next change. Keeps running while the app is backgrounded via a foreground service.
+- **Hex Log** — raw BLE frames with timestamps, UUIDs, hex, checksum and provisional XOR `0xEB` decoding, plus a raw frame sender for diagnostics.
+- **Setup checklist** — device setup tips for Bluetooth, notification access, battery optimisation and autostart so the link survives in your pocket.
+- **Protocol library** — pure-JVM `:protocol` module with the hardware-verified driver, packet builders, Maps parser and unit tests.
+- **Cloud CI** — GitHub Actions runs protocol/unit tests and builds the signed `MySmartConnect-release-apk` artifact (no local Android SDK needed).
 
 ---
 
-## Build via GitHub Actions (Cloud Build)
+## Requirements
 
-1. Create a new GitHub repository (private is fine).
-2. Push this workspace:
+- Android 8.0+ (API 26+) phone with Bluetooth LE
+- **2026 TVS Ronin Mid** (`U368`) cluster
+- Google Maps app on the phone (for navigation mirroring)
+- Optional for sideloading/capturing: Android platform-tools (`adb` on `PATH`) and Node.js 18+ for the parser tools
 
+Only the 2026 Ronin Mid (`U368`) cluster is verified. Other TVS models or model years are not guaranteed to work.
+
+---
+
+## Build & Install (GitHub Actions)
+
+1. Push this repository to GitHub (public or private).
+2. Open **GitHub → Actions → "Build & Test Android App"** → wait for the run to finish (or run the workflow manually via **Run workflow**).
+3. Download **`MySmartConnect-release-apk`** from the run's Artifacts section and extract `app-release.apk`.
+4. Install it on your phone, either by copying the APK to the device and opening it, or over USB/Wireless debugging:
    ```powershell
-   git init
-   git add .
-   git commit -m "Initial MySmartConnect scaffold"
-   git branch -M main
-   git remote add origin https://github.com/<YOUR_USER>/<YOUR_REPO>.git
-   git push -u origin main
+   adb install -r app-release.apk
    ```
+   Release builds are non-debuggable, R8-optimised and signed with the repository's committed app signing key, so future builds install in place and keep your saved bike and permissions.
+5. On first launch, grant the requested Bluetooth/Nearby devices permissions. For navigation mirroring, open **Maps Nav → Grant Notification Access** and enable MySmartConnect. On HyperOS/MIUI and similar OEM skins, you may also need **App Info → ⋮ → Allow restricted settings** and unrestricted battery/autostart for reliable background operation.
 
-3. Open **GitHub → Actions → "Build & Test Android App"**.
-4. Wait ~2–3 minutes for the run to finish, then download **`MySmartConnect-release-apk`** from the run's Artifacts section.
-5. Install `app-release.apk` on your Poco F7 (copy to phone or use `adb install -r`). Release builds are non-debuggable, R8-optimized and signed with the committed app signing key, so updates install in place.
-6. On Poco F7: **App Info → ⋮ → Allow restricted settings** if prompted so Bluetooth/Notification permissions can be granted.
-
-`captures/` is gitignored so personal Bluetooth logs never get pushed.
+Push, pull request and manual runs trigger the workflow. Tests run on JDK 17.
 
 ---
 
-## Phase 0 — Capture the 2026 Ronin Mid BLE Protocol
+## Capturing the BLE Protocol (Optional / Research)
 
-### On your Poco F7 (before riding / near the bike)
-1. Enable Developer options: **Settings → About phone → tap `OS version` 7 times**.
-2. **Settings → Additional settings → Developer options → Enable Bluetooth HCI snoop log → Enabled**.
+The verified wire specification lives in [`docs/RONIN_2026_PROTOCOL.md`](docs/RONIN_2026_PROTOCOL.md). To capture your own trace on any Android phone:
+
+### 1. Record a Bluetooth HCI snoop log
+1. Enable **Developer options** (usually **Settings → About phone → tap Build number 7 times**; on some OEM skins the build/OS version entry differs).
+2. Enable **Bluetooth HCI snoop log** in Developer options.
 3. Toggle **Bluetooth OFF → ON** to start a fresh log.
-4. Connect the official **TVS Connect** app to your Ronin and run a ~2-minute checklist:
-   - Idle ~15 s after connect (handshake, clock/battery sync, keepalive, telemetry)
-   - Short navigation route with 1–2 turns
-   - 1 incoming call and 1 SMS/WhatsApp notification (if convenient)
-   - Press the handlebar **Voice Assist / Mode** button 2–3 times
-5. Export a bug report: **Developer options → Take bug report → Interactive report → Report** (or `Settings → About phone → Detailed info and specs → tap CPU 5 times` on HyperOS).
-6. Turn **Bluetooth HCI snoop log** back **OFF** once exported.
+4. Connect the official **TVS Connect** app to the bike and exercise the features you want to capture (idle telemetry, navigation route, incoming call, notifications, handlebar buttons).
+5. Export a bug report: **Developer options → Take bug report → Interactive report**. On some phones this is under **Settings → About phone → Detailed info and specs** or a similar menu.
+6. Turn **Bluetooth HCI snoop log** back **OFF** once the report is exported.
 
-### Pull and decode via Wireless ADB
-1. On Poco F7: **Developer options → Wireless debugging → Pair device with pairing code**.
-   Note the pairing `IP:port`, 6-digit code, and the main Wireless debugging `IP:port`.
-2. Connect your phone to the same Wi-Fi as this PC, then run:
+### 2. Pull and decode
+Android's **Wireless debugging** (or a USB cable) lets you pull the report:
 
+1. Pair the phone with your computer (**Developer options → Wireless debugging → Pair device with pairing code**) and note the pairing endpoint, 6-digit code and the main Wireless debugging `IP:port`.
+2. Run:
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\capture-via-adb.ps1 `
      -PairEndpoint "PHONE_IP:PAIR_PORT" -PairCode "123456" -ConnectEndpoint "PHONE_IP:CONNECT_PORT"
    ```
-
-   This pairs ADB wirelessly, pulls an interactive bug report to `captures\ronin_capture.zip`, and generates `docs\RONIN_2026_PROTOCOL.md`.
+   The script finds `adb` on `PATH` (or common install locations), pulls an interactive bug report to `captures\ronin_capture.zip`, and regenerates `docs\RONIN_2026_PROTOCOL.md`.
 
    Or parse an existing capture manually:
-
    ```powershell
-   node tools/parse-btsnoop.mjs captures\ronin_capture.zip --out docs\RONIN_2026_PROTOCOL.md
+   node tools\parse-btsnoop.mjs captures\ronin_capture.zip --out docs\RONIN_2026_PROTOCOL.md
    ```
 
-### Parser self-test
+### 3. Parser self-test
 ```powershell
 node tools\test-parse-btsnoop.mjs
 ```
+
+`captures/` is gitignored so personal Bluetooth logs never get pushed.
 
 ---
 
 ## Project Layout
 
 ```text
-.github/workflows/android-ci.yml   Cloud build + tests + release APK artifact
+.github/workflows/android-ci.yml   Cloud tests + release APK artifact
 protocol/                          Pure Kotlin protocol library (no Android deps)
-  src/main/.../FrameCodec.kt       XOR 0xEB frame helper, header descriptions
-  src/main/.../Telemetry.kt        Telemetry model + ProtocolDriver placeholder
+  src/main/.../FrameCodec.kt       XOR 0xEB frame helper, checksum, header descriptions
+  src/main/.../Telemetry.kt        Telemetry data model
+  src/main/.../Ronin2026Driver.kt  Hardware-verified U368 decoder, packet builders, maneuvers
+  src/main/.../MapsNavParser.kt    Pure-JVM Google Maps notification → Ronin guidance parser
+  src/main/.../TvsConstants.kt     UUIDs, frame prefixes, data IDs
   src/test/...                     Byte-exact JVM unit tests
 app/                               Android app (Kotlin, Compose Material 3)
-  src/main/.../ble/                BleManager, BleViewModel, permissions, state models
-  src/main/.../ui/                 Home, Hex Log diagnostics, Poco Setup screens
+  src/main/.../ble/                BleManager, BleViewModel, models, permissions
+  src/main/.../nav/                Maps listener service, notification reader, LiveNavBridge
+  src/main/.../ui/                 Home, Maps Nav, Hex Log diagnostics, Setup screens
+  src/main/.../ClusterLinkService.kt  Foreground service keeping BLE + nav bridge alive
+  src/main/.../MainActivity.kt     Tabs, permissions, notification-access lifecycle
   src/test/...                     Hex utility unit tests
 tools/
   parse-btsnoop.mjs                BTSnoop / bugreport ZIP analyzer → Markdown report
   test-parse-btsnoop.mjs           Self-test with synthetic TVS capture
   capture-via-adb.ps1              Wireless ADB pair/connect + bugreport + parse helper
-docs/PROTOCOL_NOTES.md             Provisional protocol facts + what to verify
-captures/                          Gitignored drop folder for your phone logs
+  create-github-repo.ps1           Optional helper to create and push a GitHub repo
+docs/
+  RONIN_2026_PROTOCOL.md           Verified wire specification
+  PROTOCOL_NOTES.md                Provisional protocol facts
+captures/                          Gitignored drop folder for phone logs
+app/signing/mysmartconnect-signing.jks  Committed non-secret app signing key (builds only)
 ```
 
 ---
 
 ## Notes
-- **The Ronin cluster likely supports only turn-by-turn arrow + distance + short text** on its LCD (not full graphical maps). Phase 2 will mirror Google Maps / Waze notifications into those TBT frames.
-- ADB is installed at `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe` (restart terminal for `adb` on PATH).
+
+- The Ronin cluster supports **turn-by-turn arrow + distance + short ASCII text** on its LCD (not full maps). MySmartConnect mirrors Google Maps guidance into those frames; the cluster's own display capabilities set the limits.
+- MySmartConnect itself has **no `INTERNET` permission**; opening Google Maps from the app hands off to the installed Maps app.
+- Protocol documentation is derived from a redacted Bluetooth HCI capture. Personal identifiers (rider name, exact bike MAC, street/locality text) are not included.

@@ -1,7 +1,7 @@
 # Protocol Notes — 2026 TVS Ronin Mid
 
 > Status: **Hardware-verified on 2026 TVS Ronin Mid (`U368`)**!  
-> See [`docs/RONIN_2026_PROTOCOL.md`](RONIN_2026_PROTOCOL.md) for the full redacted wire specification derived from the Poco F7 Bluetooth HCI snoop capture.
+> See [`docs/RONIN_2026_PROTOCOL.md`](RONIN_2026_PROTOCOL.md) for the full redacted wire specification derived from a Bluetooth HCI snoop capture on Android 16.
 
 ## Summary of Verified Facts
 
