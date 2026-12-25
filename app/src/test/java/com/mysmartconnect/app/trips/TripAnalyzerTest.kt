@@ -219,8 +219,8 @@ class TripAnalyzerTest {
     @Test
     fun clockFallbackWhenMonoIsNonPositive() {
         val samples = listOf(
-            tripSample(0, wall(0), mono = 5_000L, telemetry(speed = 20)),
-            tripSample(1, wall(1), mono = 5_000L, telemetry(speed = 40)),
+            tripSample(0, wall(0), monoMs = 5_000L, telemetry(speed = 20)),
+            tripSample(1, wall(1), monoMs = 5_000L, telemetry(speed = 40)),
         )
         val summary = TripAnalyzer.analyze(testTrip(wall(0), wall(1)), samples)
         assertEquals(1_000L, summary.movingMs)
