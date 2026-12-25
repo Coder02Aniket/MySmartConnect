@@ -12,12 +12,26 @@ android {
         applicationId = "com.mysmartconnect.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1-phase2"
+        versionCode = 4
+        versionName = "0.2.2-phase2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Committed debug-only key: keeps the APK signature stable across GitHub
+            // Actions runs so `adb install -r` updates preserve prefs and Notification Access.
+            storeFile = rootProject.file("app/signing/mysmartconnect-debug.jks")
+            storePassword = "mysmartconnect"
+            keyAlias = "mysmartconnect"
+            keyPassword = "mysmartconnect"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
