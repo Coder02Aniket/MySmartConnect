@@ -337,6 +337,13 @@ private fun MirrorCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (navState.active) {
+                Text(
+                    text = "Keep-alive: re-sending the latest turn every ${LiveNavBridge.KEEP_ALIVE_INTERVAL_MS} ms",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
         }
     }
 }
@@ -374,6 +381,11 @@ private fun LiveGuidanceCard(
                     )
                 }
             }
+            Text(
+                text = "The Ronin LCD clears turn-by-turn unless frames keep arriving, so this pair is re-sent every 0.5 s (same cadence as TVS Connect) until navigation ends.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NavValue(
                     label = "Maneuver (code ${guidance.maneuver.code})",
