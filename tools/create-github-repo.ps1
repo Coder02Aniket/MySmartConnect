@@ -7,12 +7,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Read token without hardcoding it anywhere.
+# Read token from env first; otherwise try Git Credential Manager (non-interactive).
 $token = [Environment]::GetEnvironmentVariable("GITHUB_TOKEN", "Process")
 if (-not $token) { $token = [Environment]::GetEnvironmentVariable("GITHUB_TOKEN", "User") }
 if (-not $token) { $token = [Environment]::GetEnvironmentVariable("GITHUB_TOKEN", "Machine") }
 if (-not $token) {
-    throw "GITHUB_TOKEN is not set. Create a PAT (repo scope or fine-grained Administration+Contents read/write) and run: setx GITHUB_TOKEN `"YOUR_TOKEN`""
+    $env:GCM_INTERACTIVE = "Never"
+    $env:GIT_TERMINAL_PROMPT = "0"
+    $credInput = "protocol=https`nhost=github.com`n`n"
+    $credOutput = $credInput | git credential fill 2>$null
+    $passwordLine = $credOutput | Where-Object { $_ -like "password=*" } | Select-Object -First 1
+    if ($passwordLine) {
+        $token = $passwordLine.Substring("password=".Length)
+    }
+}
+if (-not $token) {
+    throw "No GitHub credential found. Run: & 'C:\Program Files\Git\ucrt64\bin\git-credential-manager.exe' github login --web --username YOUR_USERNAME  (or set GITHUB_TOKEN)"
 }
 
 $headers = @{
