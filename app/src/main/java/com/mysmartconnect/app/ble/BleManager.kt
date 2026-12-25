@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -16,15 +17,22 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.RequiresApi
 import com.mysmartconnect.protocol.FrameCodec
-import com.mysmartconnect.protocol.RoninDriverPlaceholder
+import com.mysmartconnect.protocol.Ronin2026Driver
+import com.mysmartconnect.protocol.RoninManeuver
+import com.mysmartconnect.protocol.RoninPacketBuilder
+import com.mysmartconnect.protocol.RoninTelemetry
 import com.mysmartconnect.protocol.TvsConstants
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Calendar
 import java.util.UUID
 
 @SuppressLint("MissingPermission")
@@ -33,6 +41,12 @@ class BleManager(private val context: Context) {
 
     private val adapter: BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    private val batteryManager: BatteryManager? =
+        context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val gattLock = Any()
 
     private val _state = MutableStateFlow(
         BleUiState(
@@ -48,15 +62,31 @@ class BleManager(private val context: Context) {
 
     private var gatt: BluetoothGatt? = null
     private var isWriting = false
+    private var inFlightPayload: ByteArray? = null
     private var notificationsEnabled = false
     private var servicesPrepared = false
     private var scanning = false
     private var nextFrameId = 1L
+    private var heartbeatActive = false
+
+    @Volatile
+    private var riderName: String = "RIDER"
 
     private data class PendingWrite(
         val characteristic: BluetoothGattCharacteristic,
         val payload: ByteArray,
     )
+
+    private val heartbeatRunnable = object : Runnable {
+        override fun run() {
+            val shouldRun = synchronized(gattLock) {
+                heartbeatActive && notificationsEnabled && gatt != null
+            }
+            if (!shouldRun) return
+            sendStatusHeartbeatNow()
+            handler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+        }
+    }
 
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -75,6 +105,10 @@ class BleManager(private val context: Context) {
         } else {
             context.registerReceiver(bluetoothStateReceiver, filter)
         }
+    }
+
+    fun setRiderName(name: String) {
+        riderName = name.trim().ifEmpty { "RIDER" }
     }
 
     fun refreshBluetoothState() {
@@ -146,19 +180,29 @@ class BleManager(private val context: Context) {
         } catch (_: SecurityException) {
         }
         scanning = false
-        _state.update { it.copy(scanning = false) }
+        _state.update {
+            it.copy(
+                scanning = false,
+                statusMessage = if (it.connectionState == ConnectionState.Connected) {
+                    it.statusMessage
+                } else {
+                    "Scan stopped"
+                },
+            )
+        }
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    val name = runCatching { gatt.device.name }.getOrNull() ?: "TVS Cluster"
+                    val name = runCatching { gatt.device.name }.getOrNull() ?: "TVS Ronin"
                     _state.update {
                         it.copy(
                             connectionState = ConnectionState.Connected,
                             connectedName = name,
                             connectedAddress = gatt.device.address,
+                            telemetry = RoninTelemetry(),
                             statusMessage = "Connected — discovering services…",
                         )
                     }
@@ -168,15 +212,19 @@ class BleManager(private val context: Context) {
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     val wasConnected = _state.value.connectionState != ConnectionState.Disconnected
-                    writeQueue.clear()
-                    descriptorQueue.clear()
-                    isWriting = false
-                    notificationsEnabled = false
-                    servicesPrepared = false
-                    gatt.close()
-                    if (this@BleManager.gatt === gatt) {
-                        this@BleManager.gatt = null
+                    stopRoninSession()
+                    synchronized(gattLock) {
+                        writeQueue.clear()
+                        descriptorQueue.clear()
+                        isWriting = false
+                        inFlightPayload = null
+                        notificationsEnabled = false
+                        servicesPrepared = false
+                        if (this@BleManager.gatt === gatt) {
+                            this@BleManager.gatt = null
+                        }
                     }
+                    gatt.close()
                     _state.update {
                         it.copy(
                             connectionState = ConnectionState.Disconnected,
@@ -221,21 +269,17 @@ class BleManager(private val context: Context) {
             _state.update {
                 it.copy(
                     characteristics = chars,
-                    statusMessage = "Services discovered (${chars.size} characteristics) — negotiating MTU…",
+                    statusMessage = "Services discovered (${chars.size} chars) — enabling notifications…",
                 )
             }
             logSystem("Services discovered: ${chars.size} characteristics")
-            servicesPrepared = false
+            gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
 
-            // requestMtu() triggers onMtuChanged(); if it fails to start, continue immediately.
-            if (!gatt.requestMtu(65)) {
-                prepareCharacteristics(gatt)
+            // Verified on 2026 Ronin Mid: fixed 20-byte frames work on default MTU 23;
+            // official U368HelperService does not request an MTU upgrade.
+            synchronized(gattLock) {
+                servicesPrepared = false
             }
-        }
-
-        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            _state.update { it.copy(mtu = mtu) }
-            logSystem("MTU changed to $mtu (status=$status)")
             prepareCharacteristics(gatt)
         }
 
@@ -253,12 +297,18 @@ class BleManager(private val context: Context) {
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
-            isWriting = false
-            val payload = characteristic.value ?: ByteArray(0)
+            val payload = synchronized(gattLock) {
+                isWriting = false
+                val sent = inFlightPayload ?: characteristic.value ?: ByteArray(0)
+                inFlightPayload = null
+                sent
+            }
+            val desc = FrameCodec.describe(payload)
+            val label = desc.label ?: "Write"
             val note = if (status == BluetoothGatt.GATT_SUCCESS) {
-                "GATT write OK"
+                "$label · OK"
             } else {
-                "GATT write failed ($status)"
+                "$label · GATT write failed ($status)"
             }
             appendFrame(FrameDirection.TX, characteristic.uuid.toString(), payload, note)
             processWriteQueue(gatt)
@@ -283,43 +333,58 @@ class BleManager(private val context: Context) {
 
     private fun handleIncoming(uuid: String, value: ByteArray) {
         val desc = FrameCodec.describe(value)
-        val note = desc.candidateLabel ?: "Raw notification"
+        val chkTag = when (desc.checksumValid) {
+            true -> " · chk OK"
+            false -> " · chk BAD"
+            null -> ""
+        }
+        val note = (desc.label ?: "Raw notification") + chkTag
         appendFrame(FrameDirection.RX, uuid, value, note)
-        val updated = RoninDriverPlaceholder.decodeTelemetry(value, _state.value.telemetry)
+        val updated = Ronin2026Driver.decodeTelemetry(value, _state.value.telemetry)
         if (updated != null) {
             _state.update { it.copy(telemetry = updated) }
         }
     }
 
     private fun prepareCharacteristics(gatt: BluetoothGatt) {
-        if (servicesPrepared) return
-        servicesPrepared = true
+        synchronized(gattLock) {
+            if (servicesPrepared) return
+            servicesPrepared = true
+            descriptorQueue.clear()
+            notificationsEnabled = false
 
-        val chars = gatt.services.orEmpty().flatMap { it.characteristics.orEmpty() }
-        descriptorQueue.clear()
-        notificationsEnabled = false
-
-        for (characteristic in chars) {
-            val props = characteristic.properties
-            val notify = (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
-            val indicate = (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
-            if (!notify && !indicate) continue
-
-            val cccd = characteristic.getDescriptor(CCCD_UUID) ?: continue
-            val value = if (notify) {
-                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            } else {
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            val chars = gatt.services.orEmpty().flatMap { it.characteristics.orEmpty() }
+            // Prioritize the verified TVS notify characteristic (0x5354) first
+            val sortedChars = chars.sortedByDescending {
+                it.uuid.toString().equals(TvsConstants.CHAR_NOTIFY_UUID, ignoreCase = true)
             }
-            descriptorQueue.addLast(cccd to value)
+
+            for (characteristic in sortedChars) {
+                val props = characteristic.properties
+                val notify = (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+                val indicate = (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+                if (!notify && !indicate) continue
+
+                val localOk = gatt.setCharacteristicNotification(characteristic, true)
+                logSystem("setCharacteristicNotification(${characteristic.uuid}) = $localOk")
+
+                val cccd = characteristic.getDescriptor(CCCD_UUID) ?: continue
+                val value = if (notify) {
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                } else {
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                }
+                descriptorQueue.addLast(cccd to value)
+            }
         }
 
-        if (descriptorQueue.isEmpty()) {
-            notificationsEnabled = true
+        val isEmpty = synchronized(gattLock) { descriptorQueue.isEmpty() }
+        if (isEmpty) {
+            synchronized(gattLock) { notificationsEnabled = true }
             _state.update {
                 it.copy(
                     notificationsEnabled = true,
-                    statusMessage = "Connected — no notifiable characteristics found; diagnostic writes available",
+                    statusMessage = "Connected — no notifiable characteristics found",
                 )
             }
             logSystem("No notifiable characteristics found")
@@ -329,35 +394,142 @@ class BleManager(private val context: Context) {
     }
 
     private fun writeNextDescriptor(gatt: BluetoothGatt) {
-        val next = descriptorQueue.removeFirstOrNull()
+        val next = synchronized(gattLock) { descriptorQueue.removeFirstOrNull() }
         if (next == null) {
-            notificationsEnabled = true
+            synchronized(gattLock) { notificationsEnabled = true }
             _state.update {
                 it.copy(
                     notificationsEnabled = true,
-                    statusMessage = "Connected — notifications enabled",
+                    statusMessage = "Connected to 2026 Ronin — live telemetry active",
                 )
             }
-            logSystem("All notifications enabled")
+            logSystem("Notifications enabled — starting Ronin U368 handshake & heartbeat")
+            startRoninSession()
             return
         }
         val (descriptor, value) = next
-        descriptor.value = value
-        val started = gatt.writeDescriptor(descriptor)
+        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
+        } else {
+            descriptor.value = value
+            gatt.writeDescriptor(descriptor)
+        }
         if (!started) {
             logSystem("Descriptor write failed to start (${descriptor.characteristic.uuid})")
             writeNextDescriptor(gatt)
         }
     }
 
-    fun sendRaw(uuidString: String, bytes: ByteArray) {
-        val current = gatt ?: run {
-            logSystem("Not connected — cannot send")
-            return
+    private fun startRoninSession() {
+        stopRoninSession()
+        synchronized(gattLock) { heartbeatActive = true }
+
+        // Verified 2026 Ronin connect sequence:
+        // Rider Name (5B 52) 3x spaced 400 ms apart, then 2 s status heartbeat (5B 4A).
+        val nameFrame = RoninPacketBuilder.buildRiderName(riderName)
+        handler.postDelayed({ sendToRoninWriteChar(nameFrame) }, 150L)
+        handler.postDelayed({ sendToRoninWriteChar(nameFrame) }, 550L)
+        handler.postDelayed({ sendToRoninWriteChar(nameFrame) }, 950L)
+        handler.postDelayed(heartbeatRunnable, 1350L)
+    }
+
+    private fun stopRoninSession() {
+        synchronized(gattLock) { heartbeatActive = false }
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    private fun sendStatusHeartbeatNow() {
+        val cal = Calendar.getInstance()
+        val battPct = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            ?.takeIf { it in 0..100 } ?: 75
+        val frame = RoninPacketBuilder.buildStatusHeartbeat(
+            signalLevel = 3,
+            batteryPercent = battPct,
+            hour24 = cal.get(Calendar.HOUR_OF_DAY),
+            minute = cal.get(Calendar.MINUTE),
+            second = cal.get(Calendar.SECOND),
+            day = cal.get(Calendar.DAY_OF_MONTH),
+            month = cal.get(Calendar.MONTH) + 1,
+            year = cal.get(Calendar.YEAR),
+            overspeedLimitKph = 80,
+        )
+        sendToRoninWriteChar(frame)
+    }
+
+    fun sendToRoninWriteChar(bytes: ByteArray) {
+        sendRaw(TvsConstants.CHAR_WRITE_UUID, bytes)
+    }
+
+    /**
+     * Verified 2026 Ronin brightness control: shows `"BRIGHTNESS XX%"` banner 3x + `5A F1 <level>`.
+     */
+    fun sendBrightness(level1to10: Int) {
+        val clamped = level1to10.coerceIn(1, 10)
+        val banner = RoninPacketBuilder.buildCustomBanner("BRIGHTNESS ${clamped * 10}%")
+        val ctrl = RoninPacketBuilder.buildBrightness(clamped)
+        sendToRoninWriteChar(banner)
+        handler.postDelayed({ sendToRoninWriteChar(banner) }, 180L)
+        handler.postDelayed({ sendToRoninWriteChar(banner) }, 360L)
+        handler.postDelayed({ sendToRoninWriteChar(ctrl) }, 560L)
+    }
+
+    /**
+     * Verified 2026 Ronin custom LCD banner (`5B 4C`, repeated 3x).
+     */
+    fun sendCustomBanner(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val banner = RoninPacketBuilder.buildCustomBanner(trimmed)
+        sendToRoninWriteChar(banner)
+        handler.postDelayed({ sendToRoninWriteChar(banner) }, 220L)
+        handler.postDelayed({ sendToRoninWriteChar(banner) }, 440L)
+    }
+
+    /**
+     * Verified 2026 Ronin turn-by-turn navigation test (`5A 4E` + 350 ms + `5B 4F`, repeated 3x).
+     */
+    fun sendTestNavigation(
+        maneuver: RoninManeuver,
+        distanceMeters: Int = 50,
+        etaMinutes: Int = 12,
+        remainingMeters: Int = 4500,
+        text: String = maneuver.defaultText,
+    ) {
+        val ctrl = RoninPacketBuilder.buildNavControl(
+            distanceToTurnMeters = distanceMeters,
+            etaMinutes = etaMinutes,
+            remainingDistanceMeters = remainingMeters,
+            maneuverCode = maneuver.code,
+            lines = 1,
+            active = true,
+            stage = 0,
+        )
+        val txt = RoninPacketBuilder.buildNavText(text)
+        for (round in 0 until 3) {
+            val baseDelay = round * 1400L
+            handler.postDelayed({ sendToRoninWriteChar(ctrl) }, baseDelay)
+            handler.postDelayed({ sendToRoninWriteChar(txt) }, baseDelay + 350L)
         }
-        if (!notificationsEnabled) {
-            logSystem("Waiting for GATT setup to finish before sending")
-            return
+    }
+
+    /**
+     * Verified 2026 Ronin incoming call alert (`5B 43`, repeated 5x every 400 ms).
+     */
+    fun sendTestCallerAlert(callerName: String) {
+        val frame = RoninPacketBuilder.buildCallerAlert(callerName.ifBlank { "Test Call" })
+        for (i in 0 until 5) {
+            handler.postDelayed({ sendToRoninWriteChar(frame) }, i * 400L)
+        }
+    }
+
+    fun sendRaw(uuidString: String, bytes: ByteArray) {
+        val current = synchronized(gattLock) {
+            val g = gatt ?: return run { logSystem("Not connected — cannot send") }
+            if (!notificationsEnabled) {
+                logSystem("Waiting for GATT setup to finish before sending")
+                return
+            }
+            g
         }
         val characteristic = current.services.orEmpty()
             .flatMap { it.characteristics.orEmpty() }
@@ -373,25 +545,42 @@ class BleManager(private val context: Context) {
             logSystem("Characteristic $uuidString is not writable")
             return
         }
-        writeQueue.addLast(PendingWrite(characteristic, bytes.copyOf()))
+        synchronized(gattLock) {
+            writeQueue.addLast(PendingWrite(characteristic, bytes.copyOf()))
+        }
         processWriteQueue(current)
     }
 
     private fun processWriteQueue(gatt: BluetoothGatt) {
-        if (isWriting) return
-        val next = writeQueue.removeFirstOrNull() ?: return
+        val next = synchronized(gattLock) {
+            if (isWriting) return
+            val item = writeQueue.removeFirstOrNull() ?: return
+            isWriting = true
+            inFlightPayload = item.payload
+            item
+        }
         val props = next.characteristic.properties
-        next.characteristic.writeType =
-            if ((props and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
-                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-            } else {
+        // Verified on 2026 Ronin Mid: 0x5352 uses WRITE_TYPE_DEFAULT (ATT Write Request with response).
+        val writeType =
+            if ((props and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0) {
                 BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
             }
-        next.characteristic.value = next.payload
-        isWriting = true
-        val started = gatt.writeCharacteristic(next.characteristic)
+
+        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(next.characteristic, next.payload, writeType) ==
+                BluetoothStatusCodes.SUCCESS
+        } else {
+            next.characteristic.writeType = writeType
+            next.characteristic.value = next.payload
+            gatt.writeCharacteristic(next.characteristic)
+        }
         if (!started) {
-            isWriting = false
+            synchronized(gattLock) {
+                isWriting = false
+                inFlightPayload = null
+            }
             logSystem("Write could not be started for ${next.characteristic.uuid}")
             processWriteQueue(gatt)
         }
@@ -404,17 +593,23 @@ class BleManager(private val context: Context) {
             return
         }
         stopScan()
+        stopRoninSession()
+        val oldGatt = synchronized(gattLock) {
+            val prev = gatt
+            gatt = null
+            writeQueue.clear()
+            descriptorQueue.clear()
+            isWriting = false
+            inFlightPayload = null
+            notificationsEnabled = false
+            servicesPrepared = false
+            prev
+        }
         try {
-            gatt?.disconnect()
-            gatt?.close()
+            oldGatt?.disconnect()
+            oldGatt?.close()
         } catch (_: Exception) {
         }
-        gatt = null
-        writeQueue.clear()
-        descriptorQueue.clear()
-        isWriting = false
-        notificationsEnabled = false
-        servicesPrepared = false
 
         _state.update {
             it.copy(
@@ -429,8 +624,9 @@ class BleManager(private val context: Context) {
 
         try {
             val device = bluetoothAdapter.getRemoteDevice(address)
-            gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-            if (gatt == null) {
+            val newGatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            synchronized(gattLock) { gatt = newGatt }
+            if (newGatt == null) {
                 _state.update {
                     it.copy(
                         connectionState = ConnectionState.Disconnected,
@@ -456,18 +652,24 @@ class BleManager(private val context: Context) {
     }
 
     fun disconnect() {
-        val current = gatt ?: return
+        stopRoninSession()
+        val current = synchronized(gattLock) {
+            val g = gatt
+            gatt = null
+            writeQueue.clear()
+            descriptorQueue.clear()
+            isWriting = false
+            inFlightPayload = null
+            notificationsEnabled = false
+            servicesPrepared = false
+            g
+        } ?: return
+
         try {
             current.disconnect()
             current.close()
         } catch (_: Exception) {
         }
-        gatt = null
-        writeQueue.clear()
-        descriptorQueue.clear()
-        isWriting = false
-        notificationsEnabled = false
-        servicesPrepared = false
         _state.update {
             it.copy(
                 connectionState = ConnectionState.Disconnected,
@@ -487,12 +689,17 @@ class BleManager(private val context: Context) {
 
     fun close() {
         stopScan()
+        stopRoninSession()
+        val current = synchronized(gattLock) {
+            val g = gatt
+            gatt = null
+            g
+        }
         try {
-            gatt?.disconnect()
-            gatt?.close()
+            current?.disconnect()
+            current?.close()
         } catch (_: Exception) {
         }
-        gatt = null
         try {
             context.unregisterReceiver(bluetoothStateReceiver)
         } catch (_: IllegalArgumentException) {
@@ -518,7 +725,8 @@ class BleManager(private val context: Context) {
     }
 
     companion object {
-        private const val MAX_FRAMES = 300
         private val CCCD_UUID: UUID = UUID.fromString(TvsConstants.CCCD_UUID)
+        private const val MAX_FRAMES = 300
+        private const val HEARTBEAT_INTERVAL_MS = 2000L
     }
 }

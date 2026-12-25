@@ -69,6 +69,7 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.state.collectAsState()
+    val riderName by viewModel.riderName.collectAsState()
 
     var hasPermissions by remember { mutableStateOf(BlePermissions.allGranted(context)) }
     var selectedTabName by rememberSaveable { mutableStateOf(MainTab.Home.name) }
@@ -140,6 +141,8 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
                     state = state,
                     hasPermissions = hasPermissions,
                     lastBikeMac = viewModel.lastBikeMac,
+                    riderName = riderName,
+                    onUpdateRiderName = { viewModel.updateRiderName(it) },
                     onRequestPermissions = { permissionLauncher.launch(BlePermissions.required()) },
                     onStartScan = { viewModel.ble.startScan() },
                     onStopScan = { viewModel.ble.stopScan() },
@@ -148,6 +151,10 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
                     onOpenBluetoothSettings = {
                         context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                     },
+                    onSetBrightness = { viewModel.ble.sendBrightness(it) },
+                    onSendBanner = { viewModel.ble.sendCustomBanner(it) },
+                    onSendTestNav = { viewModel.ble.sendTestNavigation(it) },
+                    onSendTestCall = { viewModel.ble.sendTestCallerAlert(it) },
                 )
 
                 MainTab.Diagnostics -> DiagnosticsScreen(

@@ -232,7 +232,12 @@ private fun FrameRow(entry: FrameLogEntry, showDeobfuscated: Boolean) {
                 val desc = remember(entry.bytes) { FrameCodec.describe(entry.bytes) }
                 if (showDeobfuscated) {
                     Text(
-                        text = "XOR: ${desc.deobfuscatedAscii}",
+                        text = "DEC: ${Hex.encode(desc.deobfuscatedBytes)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(
+                        text = "ASC: ${desc.deobfuscatedAscii}",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.secondary,
                     )
