@@ -1,0 +1,29 @@
+# Private captures & personal device logs (never commit!)
+captures/*
+!captures/.gitkeep
+*.log
+*.zip
+*.pcap
+*.pcapng
+
+# Gradle & Android build artifacts
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing keys & secrets
+*.jks
+*.keystore
+keystore.properties
+
+# IDEs & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
