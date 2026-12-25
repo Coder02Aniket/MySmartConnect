@@ -14,7 +14,7 @@ class TripFormatTest {
         assertEquals("12m 34s", TripFormat.formatDuration(12 * 60_000L + 34_000L))
         assertEquals("1h 05m", TripFormat.formatDuration(65 * 60_000L))
         assertEquals("1h 30m", TripFormat.formatDurationCompact(90 * 60_000L))
-        assertEquals("0m", TripFormat.formatDurationCompact(5_000))
+        assertEquals("5s", TripFormat.formatDurationCompact(5_000))
     }
 
     @Test

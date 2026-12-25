@@ -53,14 +53,14 @@ class TripAnalyzerTest {
 
         assertEquals(13_000L, summary.durationMs)
         assertEquals(4_000L, summary.movingMs) // 0-1,1-2,2-3, 12-13
-        assertEquals(3_000L, summary.stoppedMs) // 4-5, 5-6, 6-7 (interval attributed to later sample)
+        assertEquals(4_000L, summary.stoppedMs) // 3-4, 4-5, 5-6, 6-7 (interval attributed to later sample)
         assertEquals(5_000L, summary.gapMs) // 7-12
         assertEquals(0L, summary.unknownSpeedMs)
         assertEquals(2_000L, summary.idleMs) // 4-5 and 5-6 (later sample rpm > 0), not 6-7
 
         assertEquals(1, summary.stopCount)
-        assertEquals(3_000L, summary.longestStopMs)
-        assertEquals(7f / 13f, summary.coverage, 0.002f)
+        assertEquals(4_000L, summary.longestStopMs)
+        assertEquals(8f / 13f, summary.coverage, 0.002f) // 4 s moving + 4 s stopped over 13 s
 
         // Odometer basis wins: 0.1 km delta, small speed integral
         assertEquals(DistanceBasis.ODOMETER, summary.distanceBasis)
@@ -114,7 +114,7 @@ class TripAnalyzerTest {
         assertEquals(1_000L, summary.rpmBins.first { it.label == "5k-5.5k" }.timeMs)
 
         // Throttle over 8 attributed intervals: 3 x 30% + 4 x 0% + 1 x 90%
-        assertEquals(45.0, summary.throttleAvgPercent!!, 1e-6)
+        assertEquals(22.5, summary.throttleAvgPercent!!, 1e-6)
         assertEquals(1_000L, summary.throttleHighMs)
         assertEquals(10, summary.throttleBins.size)
         assertEquals(3_000L, summary.throttleBins[3].timeMs) // 30-39%
