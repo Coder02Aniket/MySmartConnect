@@ -192,7 +192,7 @@ object TripAnalyzer {
         val impliedAvgKph = if (durationHours > 0.0 && odoDeltaKm != null) odoDeltaKm / durationHours else 0.0
         val plausibleLimit = max(config.plausibleMaxAvgKph, (maxSampleSpeed ?: 0) + 30.0)
         val odoUsable = odoDeltaKm != null &&
-            odoDeltaKm >= 0.1 &&
+            odoDeltaKm >= ODO_STEP_KM - EPSILON_KM &&
             (durationHours <= 0.0 || impliedAvgKph <= plausibleLimit) &&
             (
                 speedIntegralKm < 0.5 ||
@@ -518,6 +518,11 @@ object TripAnalyzer {
     }
 
     private const val MAX_PLAUSIBLE_INTERVAL_MS = 6 * 60 * 60 * 1000L
+
+    // Odometer readings arrive in 0.1 km steps as Doubles; subtracting e.g. 100.1 - 100.0 can
+    // land a few ULPs below 0.1, so step thresholds must allow a small tolerance.
+    private const val ODO_STEP_KM = 0.1
+    private const val EPSILON_KM = 1e-6
 
     /** Converts a summary into cache columns for the trips table. */
     fun cachedColumns(summary: TripSummary): CachedColumns = CachedColumns(
