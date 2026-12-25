@@ -331,7 +331,7 @@ private fun TripDetailContent(
             InstrumentCard {
                 GearBars(s.gear)
                 Spacer(modifier = Modifier.height(6.dp))
-                MetricRow("Neutral share", "${(s.gear.neutralPercent * 100f).roundToInt()}%")
+                MetricRow("Neutral share", "${s.gear.neutralPercent.roundToInt()}%")
             }
         }
 

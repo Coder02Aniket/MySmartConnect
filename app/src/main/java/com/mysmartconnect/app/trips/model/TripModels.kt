@@ -136,7 +136,7 @@ data class GearUsage(
     fun percentFor(gear: Int): Float {
         if (totalKnownMs <= 0L) return 0f
         val t = gearTimeMs.getOrNull(gear) ?: return 0f
-        return t.toDouble().div(totalKnownMs.toDouble()).toFloat()
+        return (t.toDouble() / totalKnownMs.toDouble() * 100.0).toFloat()
     }
 }
 
