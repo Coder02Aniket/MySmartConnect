@@ -22,7 +22,7 @@ local.properties
 keystore.properties
 # Exception: dedicated, non-secret debug-only key committed so every cloud-built APK
 # is signed identically and installs in place (`adb install -r`) without losing data.
-!app/signing/mysmartconnect-debug.jks
+!app/signing/mysmartconnect-signing.jks
 
 # IDEs & OS files
 .idea/

@@ -12,16 +12,24 @@ android {
         applicationId = "com.mysmartconnect.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.2-phase2"
+        versionCode = 5
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // One committed, non-secret signing key for both debug and release builds so every
+    // cloud-built APK is signed identically and installs in place (`adb install -r`)
+    // without losing prefs or Notification Access.
+    val appSigningStore = rootProject.file("app/signing/mysmartconnect-signing.jks")
     signingConfigs {
         getByName("debug") {
-            // Committed debug-only key: keeps the APK signature stable across GitHub
-            // Actions runs so `adb install -r` updates preserve prefs and Notification Access.
-            storeFile = rootProject.file("app/signing/mysmartconnect-debug.jks")
+            storeFile = appSigningStore
+            storePassword = "mysmartconnect"
+            keyAlias = "mysmartconnect"
+            keyPassword = "mysmartconnect"
+        }
+        create("release") {
+            storeFile = appSigningStore
             storePassword = "mysmartconnect"
             keyAlias = "mysmartconnect"
             keyPassword = "mysmartconnect"
@@ -33,7 +41,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

@@ -18,8 +18,9 @@ No TVS account, no TVS servers, no cloud uploads — the app requests **no `INTE
   - Live **Hex Log** screen with timestamps, UUID, raw hex, and provisional XOR `0xEB` decoding
   - Raw hex frame sender
   - Poco F7 / HyperOS setup checklist screen
-- **Cloud CI:** GitHub Actions workflow builds `MySmartConnect-debug-apk` in the cloud (no local Android SDK needed)
-- **Next:** capture the 2026 Ronin Mid BLE protocol → fill in `RoninDriver` → implement navigation mirroring, alerts, handlebar actions, trip logging
+- **Cloud CI:** GitHub Actions workflow runs protocol/unit tests and builds the signed **`MySmartConnect-release-apk`** in the cloud (no local Android SDK needed)
+- **Live features (verified on Poco F7 + 2026 Ronin Mid):** BLE telemetry dashboard, cluster controls (brightness, banner, caller alert, test nav), and live Google Maps turn-by-turn mirroring with a 500 ms keep-alive relay matching TVS Connect
+- **Next:** filtered Call/WhatsApp alerts, handlebar button remapping, trip logging
 
 ---
 
@@ -38,8 +39,8 @@ No TVS account, no TVS servers, no cloud uploads — the app requests **no `INTE
    ```
 
 3. Open **GitHub → Actions → "Build & Test Android App"**.
-4. Wait ~2–3 minutes for the run to finish, then download **`MySmartConnect-debug-apk`** from the run's Artifacts section.
-5. Install `app-debug.apk` on your Poco F7 (copy to phone or use `adb install`).
+4. Wait ~2–3 minutes for the run to finish, then download **`MySmartConnect-release-apk`** from the run's Artifacts section.
+5. Install `app-release.apk` on your Poco F7 (copy to phone or use `adb install -r`). Release builds are non-debuggable, R8-optimized and signed with the committed app signing key, so updates install in place.
 6. On Poco F7: **App Info → ⋮ → Allow restricted settings** if prompted so Bluetooth/Notification permissions can be granted.
 
 `captures/` is gitignored so personal Bluetooth logs never get pushed.
@@ -88,7 +89,7 @@ node tools\test-parse-btsnoop.mjs
 ## Project Layout
 
 ```text
-.github/workflows/android-ci.yml   Cloud build + tests + debug APK artifact
+.github/workflows/android-ci.yml   Cloud build + tests + release APK artifact
 protocol/                          Pure Kotlin protocol library (no Android deps)
   src/main/.../FrameCodec.kt       XOR 0xEB frame helper, header descriptions
   src/main/.../Telemetry.kt        Telemetry model + ProtocolDriver placeholder
