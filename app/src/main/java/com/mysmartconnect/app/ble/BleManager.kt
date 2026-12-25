@@ -21,6 +21,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import com.mysmartconnect.app.ClusterLinkService
 import com.mysmartconnect.app.nav.LiveNavBridge
@@ -347,9 +348,15 @@ class BleManager(private val context: Context) {
         }
         val note = (desc.label ?: "Raw notification") + chkTag
         appendFrame(FrameDirection.RX, uuid, value, note)
-        val updated = Ronin2026Driver.decodeTelemetry(value, _state.value.telemetry)
-        if (updated != null) {
-            _state.update { it.copy(telemetry = updated) }
+        // Decode and stamp atomically so trip sampling can detect genuinely fresh telemetry.
+        _state.update { s ->
+            val updated = Ronin2026Driver.decodeTelemetry(value, s.telemetry) ?: return@update s
+            s.copy(
+                telemetry = updated,
+                telemetrySeq = s.telemetrySeq + 1L,
+                telemetryUpdatedAtElapsedMs = SystemClock.elapsedRealtime(),
+                telemetryUpdatedAtWallMs = System.currentTimeMillis(),
+            )
         }
     }
 

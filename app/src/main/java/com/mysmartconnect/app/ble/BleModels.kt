@@ -40,5 +40,9 @@ data class BleUiState(
     val notificationsEnabled: Boolean = false,
     val frames: List<FrameLogEntry> = emptyList(),
     val telemetry: RoninTelemetry = RoninTelemetry(),
+    /** Incremented atomically with every decoded telemetry frame (never reset on reconnect). */
+    val telemetrySeq: Long = 0L,
+    val telemetryUpdatedAtElapsedMs: Long = 0L,
+    val telemetryUpdatedAtWallMs: Long = 0L,
     val statusMessage: String = "Ready",
 )

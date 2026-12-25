@@ -8,9 +8,14 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
-    <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30" />
+
+    <!--
+        Location is used ONLY for the optional "Save parked location" feature and for legacy
+        (API <= 30) BLE scanning. It is requested only when the user enables parking saving
+        or taps "Save parked spot", never at launch.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Android 12+ Bluetooth LE permissions -->
     <uses-permission
@@ -22,14 +27,20 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Optional location foreground type, only while parking saving is enabled -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="true" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
 
     <!-- No INTERNET permission: the app is 100% local/offline -->
 
     <application
+        android:name=".SmartConnectApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
@@ -49,7 +60,7 @@
         <service
             android:name=".ClusterLinkService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|location" />
 
         <!-- Google Maps turn-by-turn -> Ronin LCD bridge (local NotificationListenerService) -->
         <service

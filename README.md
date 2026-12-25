@@ -13,6 +13,8 @@ No TVS account, no TVS servers, no cloud uploads — the app requests **no `INTE
 - **Live telemetry dashboard** — speed, RPM, gear, throttle %, fuel level, odometer, Trip A/B, distance to empty, top speed, average mileage, engine/intake temperature, battery voltage and ride mode.
 - **Cluster controls** — backlight brightness, custom LCD banner, caller alert, test navigation frames and session reset, all from the same verified frame set.
 - **Google Maps turn-by-turn mirroring** — a local `NotificationListenerService` reads the Google Maps navigation notification and mirrors the maneuver, distance, ETA and short road/instruction text to the Ronin LCD. Frames are re-sent every 500 ms while navigating (same cadence as TVS Connect) so the current direction stays on screen until the next change. Keeps running while the app is backgrounded via a foreground service.
+- **Trip recorder & analysis** — automatic ride recording with raw-sample storage, stop/link-drop segmentation, offline analysis (distance, speed/time, temperatures, battery, fuel gauge steps, gear/RPM/throttle histograms) and offline Compose Canvas timelines. See [`docs/TRIPS.md`](docs/TRIPS.md).
+- **Last parked location** — optional offline GPS pin saved when the link drops while parked or manually, with good/approximate badges, history, and Open in Maps / Copy / Share actions. Off by default and never requested at launch.
 - **Hex Log** — raw BLE frames with timestamps, UUIDs, hex, checksum and provisional XOR `0xEB` decoding, plus a raw frame sender for diagnostics.
 - **Setup checklist** — device setup tips for Bluetooth, notification access, battery optimisation and autostart so the link survives in your pocket.
 - **Protocol library** — pure-JVM `:protocol` module with the hardware-verified driver, packet builders, Maps parser and unit tests.
@@ -98,10 +100,13 @@ protocol/                          Pure Kotlin protocol library (no Android deps
 app/                               Android app (Kotlin, Compose Material 3)
   src/main/.../ble/                BleManager, BleViewModel, models, permissions
   src/main/.../nav/                Maps listener service, notification reader, LiveNavBridge
-  src/main/.../ui/                 Home, Maps Nav, Hex Log diagnostics, Setup screens
+  src/main/.../data/               AppPrefs, SQLite trip DB and single-writer repository
+  src/main/.../trips/              Trip recorder, model, codec, segmenter and analyzer
+  src/main/.../parking/            Offline location source, state machine and tracker
+  src/main/.../ui/                 Home, Trips (+ detail/charts), Maps Nav, Hex Log, Setup
   src/main/.../ClusterLinkService.kt  Foreground service keeping BLE + nav bridge alive
   src/main/.../MainActivity.kt     Tabs, permissions, notification-access lifecycle
-  src/test/...                     Hex utility unit tests
+  src/test/...                     Pure-JVM tests for codec, segmenter, analyzer, parking
 tools/
   parse-btsnoop.mjs                BTSnoop / bugreport ZIP analyzer → Markdown report
   test-parse-btsnoop.mjs           Self-test with synthetic TVS capture
@@ -110,6 +115,7 @@ tools/
 docs/
   RONIN_2026_PROTOCOL.md           Verified wire specification
   PROTOCOL_NOTES.md                Provisional protocol facts
+  TRIPS.md                         Trip recorder, analysis and parked-location design
 captures/                          Gitignored drop folder for phone logs
 app/signing/mysmartconnect-signing.jks  Committed non-secret app signing key (builds only)
 ```
@@ -121,3 +127,5 @@ app/signing/mysmartconnect-signing.jks  Committed non-secret app signing key (bu
 - The Ronin cluster supports **turn-by-turn arrow + distance + short ASCII text** on its LCD (not full maps). MySmartConnect mirrors Google Maps guidance into those frames; the cluster's own display capabilities set the limits.
 - MySmartConnect itself has **no `INTERNET` permission**; opening Google Maps from the app hands off to the installed Maps app.
 - Protocol documentation is derived from a redacted Bluetooth HCI capture. Personal identifiers (rider name, exact bike MAC, street/locality text) are not included.
+- Trips and parked spots are stored only in the app-private SQLite database on the phone; Android cloud backup is disabled for the app. Fuel usage is reported as raw gauge steps and cluster average mileage only — the cluster does not expose litres, so the app never invents a km/L figure. See [`docs/TRIPS.md`](docs/TRIPS.md) for all thresholds, schema and limitations.
+- Fonts (Barlow / Barlow Condensed, SIL Open Font License) are bundled in the APK for fully offline rendering; licences are in `app/src/main/assets/fonts/`.
