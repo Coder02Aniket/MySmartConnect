@@ -22,7 +22,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.RequiresApi
+import com.mysmartconnect.app.ClusterLinkService
+import com.mysmartconnect.app.nav.LiveNavBridge
 import com.mysmartconnect.protocol.FrameCodec
+import com.mysmartconnect.protocol.MapsNavGuidance
+import com.mysmartconnect.protocol.MapsNavParser
 import com.mysmartconnect.protocol.Ronin2026Driver
 import com.mysmartconnect.protocol.RoninManeuver
 import com.mysmartconnect.protocol.RoninPacketBuilder
@@ -225,6 +229,7 @@ class BleManager(private val context: Context) {
                         }
                     }
                     gatt.close()
+                    ClusterLinkService.stop(context)
                     _state.update {
                         it.copy(
                             connectionState = ConnectionState.Disconnected,
@@ -431,6 +436,10 @@ class BleManager(private val context: Context) {
         handler.postDelayed({ sendToRoninWriteChar(nameFrame) }, 550L)
         handler.postDelayed({ sendToRoninWriteChar(nameFrame) }, 950L)
         handler.postDelayed(heartbeatRunnable, 1350L)
+        // Keep the BLE link and Maps bridge alive while the rider is in Google Maps.
+        ClusterLinkService.start(context)
+        // If a Maps route is already active, mirror the current turn onto the fresh session.
+        handler.postDelayed({ LiveNavBridge.onBikeSessionStarted(context) }, 2200L)
     }
 
     private fun stopRoninSession() {
@@ -509,6 +518,51 @@ class BleManager(private val context: Context) {
             val baseDelay = round * 1400L
             handler.postDelayed({ sendToRoninWriteChar(ctrl) }, baseDelay)
             handler.postDelayed({ sendToRoninWriteChar(txt) }, baseDelay + 350L)
+        }
+    }
+
+    /**
+     * Phase 2 live bridge: mirrors Google Maps guidance onto the cluster
+     * (`5A 4E` control frame, then 350 ms later `5B 4F` instruction text).
+     * Throttling and change detection live in [LiveNavBridge].
+     */
+    fun sendLiveNavigation(guidance: MapsNavGuidance) {
+        val distance = MapsNavParser.clusterDistanceMeters(guidance.distanceToTurnMeters ?: 0)
+        val remaining = maxOf(guidance.remainingDistanceMeters ?: 0, distance)
+        val ctrl = RoninPacketBuilder.buildNavControl(
+            distanceToTurnMeters = distance,
+            etaMinutes = guidance.etaMinutes ?: 0,
+            remainingDistanceMeters = remaining,
+            maneuverCode = guidance.maneuver.code,
+            lines = 1,
+            active = true,
+            stage = 0,
+        )
+        val txt = RoninPacketBuilder.buildNavText(guidance.lcdText)
+        handler.post {
+            sendToRoninWriteChar(ctrl)
+            handler.postDelayed({ sendToRoninWriteChar(txt) }, 350L)
+        }
+    }
+
+    /**
+     * Best-effort clear of the navigation display when Google Maps navigation ends:
+     * `5A 4E` with the active flag (byte 11) set to 0. The active=0 rendering is inferred
+     * from the captured field meaning; if the cluster ignores it, the last turn simply stays.
+     */
+    fun sendLiveNavigationStopped() {
+        val ctrl = RoninPacketBuilder.buildNavControl(
+            distanceToTurnMeters = 0,
+            etaMinutes = 0,
+            remainingDistanceMeters = 0,
+            maneuverCode = RoninManeuver.DESTINATION.code,
+            lines = 1,
+            active = false,
+            stage = 0,
+        )
+        handler.post {
+            sendToRoninWriteChar(ctrl)
+            handler.postDelayed({ sendToRoninWriteChar(ctrl) }, 400L)
         }
     }
 
@@ -670,6 +724,7 @@ class BleManager(private val context: Context) {
             current.close()
         } catch (_: Exception) {
         }
+        ClusterLinkService.stop(context)
         _state.update {
             it.copy(
                 connectionState = ConnectionState.Disconnected,
@@ -700,6 +755,7 @@ class BleManager(private val context: Context) {
             current?.close()
         } catch (_: Exception) {
         }
+        ClusterLinkService.stop(context)
         try {
             context.unregisterReceiver(bluetoothStateReceiver)
         } catch (_: IllegalArgumentException) {
@@ -728,5 +784,17 @@ class BleManager(private val context: Context) {
         private val CCCD_UUID: UUID = UUID.fromString(TvsConstants.CCCD_UUID)
         private const val MAX_FRAMES = 300
         private const val HEARTBEAT_INTERVAL_MS = 2000L
+
+        @Volatile
+        private var instance: BleManager? = null
+
+        /**
+         * Process-wide singleton so the notification listener service can drive the same
+         * GATT connection that the activity owns (even while the activity is backgrounded).
+         */
+        fun getInstance(context: Context): BleManager =
+            instance ?: synchronized(this) {
+                instance ?: BleManager(context.applicationContext).also { instance = it }
+            }
     }
 }

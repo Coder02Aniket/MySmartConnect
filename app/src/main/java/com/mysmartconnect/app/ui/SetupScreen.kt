@@ -59,7 +59,7 @@ fun SetupScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        text = "4. For Phase 0 capture: turn ON Bluetooth HCI snoop log, toggle Bluetooth OFF/ON, connect TVS Connect, then export a bug report.",
+                        text = "4. Maps Nav tab → Grant Notification Access, then allow restricted settings if HyperOS asks. Keep battery unrestricted and autostart on so HyperOS keeps the BLE link + turn-by-turn bridge alive while Google Maps is on screen.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -93,7 +93,7 @@ fun SetupScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Open Notification Access (Phase 2)")
+                    Text("Open Notification Access (Maps bridge)")
                 }
             }
         }

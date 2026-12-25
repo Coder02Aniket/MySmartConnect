@@ -1,6 +1,8 @@
 package com.mysmartconnect.app
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -26,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,8 +43,11 @@ import com.mysmartconnect.app.ble.BlePermissions
 import com.mysmartconnect.app.ble.BleUiState
 import com.mysmartconnect.app.ble.BleViewModel
 import com.mysmartconnect.app.ble.ConnectionState
+import com.mysmartconnect.app.nav.LiveNavBridge
+import com.mysmartconnect.app.nav.NotificationAccess
 import com.mysmartconnect.app.ui.DiagnosticsScreen
 import com.mysmartconnect.app.ui.HomeScreen
+import com.mysmartconnect.app.ui.MapsNavScreen
 import com.mysmartconnect.app.ui.SetupScreen
 import com.mysmartconnect.app.ui.theme.MySmartConnectTheme
 
@@ -59,8 +65,9 @@ class MainActivity : ComponentActivity() {
 
 private enum class MainTab(val label: String) {
     Home("Home"),
+    Navigation("Maps Nav"),
     Diagnostics("Hex Log"),
-    Setup("Poco Setup"),
+    Setup("Setup"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,8 +77,11 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.state.collectAsState()
     val riderName by viewModel.riderName.collectAsState()
+    val navState by LiveNavBridge.state.collectAsState()
 
     var hasPermissions by remember { mutableStateOf(BlePermissions.allGranted(context)) }
+    var hasNotificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
+    val listenerConnected by rememberUpdatedState(navState.listenerConnected)
     var selectedTabName by rememberSaveable { mutableStateOf(MainTab.Home.name) }
     val selectedTab = MainTab.valueOf(selectedTabName)
 
@@ -95,6 +105,12 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasPermissions = BlePermissions.allGranted(context)
+                val access = NotificationAccess.isGranted(context)
+                hasNotificationAccess = access
+                if (access && !listenerConnected) {
+                    // Rebind the listener after the user returns from Notification Access settings.
+                    NotificationAccess.requestRebind(context)
+                }
                 viewModel.ble.refreshBluetoothState()
             }
         }
@@ -157,6 +173,25 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
                     onSendTestCall = { viewModel.ble.sendTestCallerAlert(it) },
                 )
 
+                MainTab.Navigation -> MapsNavScreen(
+                    navState = navState,
+                    bleState = state,
+                    hasNotificationAccess = hasNotificationAccess,
+                    onOpenNotificationAccess = {
+                        try {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        } catch (_: Throwable) {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                            )
+                        }
+                    },
+                    onOpenHome = { selectedTabName = MainTab.Home.name },
+                    onOpenMaps = { openGoogleMaps(context) },
+                    onToggleMirror = { LiveNavBridge.setMirrorEnabled(context, it) },
+                    onStopLcdNavigation = { LiveNavBridge.sendStopFrame(context) },
+                )
+
                 MainTab.Diagnostics -> DiagnosticsScreen(
                     state = state,
                     onSendRaw = { uuid, bytes -> viewModel.ble.sendRaw(uuid, bytes) },
@@ -169,6 +204,19 @@ private fun AppRoot(viewModel: BleViewModel = viewModel()) {
                 )
             }
         }
+    }
+}
+
+private fun openGoogleMaps(context: Context) {
+    val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
+    if (launch != null) {
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return
+    }
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))
+    } catch (_: Throwable) {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS))
     }
 }
 

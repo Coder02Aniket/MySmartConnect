@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class BleViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val ble = BleManager(application)
+    val ble: BleManager = BleManager.getInstance(application)
     val state: StateFlow<BleUiState> = ble.state
 
     private val _riderName = MutableStateFlow(prefs.getString(KEY_RIDER_NAME, DEFAULT_RIDER_NAME) ?: DEFAULT_RIDER_NAME)
@@ -50,10 +50,9 @@ class BleViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().remove(KEY_LAST_MAC).apply()
     }
 
-    override fun onCleared() {
-        super.onCleared()
-        ble.close()
-    }
+    // Note: the BLE connection is owned by the process-wide BleManager singleton and kept
+    // alive by ClusterLinkService, so it deliberately survives ViewModel/activity teardown
+    // while the rider switches to Google Maps. Use "Disconnect" to close it explicitly.
 
     companion object {
         private const val PREFS_NAME = "my_smart_connect_prefs"
