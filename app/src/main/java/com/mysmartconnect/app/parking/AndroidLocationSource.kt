@@ -94,9 +94,9 @@ class AndroidLocationSource(context: Context) {
     }
 
     private fun Location.toFix(): LocationFix? {
-        if (!lat.isFinite() || !lon.isFinite()) return null
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
-        if (!hasAccuracy || !accuracy.isFinite() || accuracy <= 0f) return null
+        if (!latitude.isFinite() || !longitude.isFinite()) return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        if (!hasAccuracy() || !accuracy.isFinite() || accuracy <= 0f) return null
         val wall = if (time > 0L) time else System.currentTimeMillis()
         return LocationFix(
             lat = latitude,

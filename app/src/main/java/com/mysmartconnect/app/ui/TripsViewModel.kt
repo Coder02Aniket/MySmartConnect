@@ -60,9 +60,9 @@ class TripsViewModel(application: Application) : AndroidViewModel(application) {
         combine(selectedTripId, repository.invalidation) { id, _ -> id }
             .flatMapLatest { id ->
                 if (id == null) {
-                    flowOf(TripDetailUiState.None)
+                    flowOf<TripDetailUiState>(TripDetailUiState.None)
                 } else {
-                    flow {
+                    flow<TripDetailUiState> {
                         emit(TripDetailUiState.Loading)
                         val loaded = repository.loadTripDetail(id)
                         emit(if (loaded != null) TripDetailUiState.Loaded(loaded) else TripDetailUiState.Missing)

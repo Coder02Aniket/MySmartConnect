@@ -135,7 +135,8 @@ object TripAnalyzer {
                 else -> {
                     stoppedMs += dt
                     currentStopMs += dt
-                    if (cur.rpm != null && cur.rpm > 0) {
+                    val curRpm = cur.rpm
+                    if (curRpm != null && curRpm > 0) {
                         idleMs += dt
                         currentStopIdleMs += dt
                     }
