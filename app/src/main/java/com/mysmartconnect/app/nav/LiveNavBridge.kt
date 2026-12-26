@@ -214,8 +214,8 @@ object LiveNavBridge {
                 lastUpdateAtMs = now,
                 statusMessage = when {
                     !enabled -> "Mirroring paused — Google Maps is not sent to the bike"
-                    !bleReady -> "Google Maps route detected — connect to your Ronin to mirror it"
-                    else -> "Mirroring to Ronin LCD every 0.5 s: $summary"
+                    !bleReady -> "Google Maps route detected — connect your bike to mirror it"
+                    else -> "Mirroring to cluster LCD every 0.5 s: $summary"
                 },
                 lastEvent = if (wasActive) "update received" else "navigation started",
             )
@@ -308,8 +308,8 @@ object LiveNavBridge {
         if (!bleReady) {
             _state.update {
                 it.copy(
-                    statusMessage = "Google Maps route detected — connect to your Ronin to mirror it",
-                    lastEvent = "waiting for Ronin link",
+                    statusMessage = "Google Maps route detected — connect your bike to mirror it",
+                    lastEvent = "waiting for bike link",
                 )
             }
             return false
@@ -326,7 +326,7 @@ object LiveNavBridge {
                     lastSentAtMs = now,
                     lastSentSummary = summary,
                     packetsSent = it.packetsSent + 1,
-                    statusMessage = "Mirroring to Ronin LCD every 0.5 s: $summary",
+                    statusMessage = "Mirroring to cluster LCD every 0.5 s: $summary",
                     lastEvent = "sent: $summary",
                 )
             }

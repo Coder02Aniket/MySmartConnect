@@ -2,6 +2,7 @@ package com.mysmartconnect.app.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.mysmartconnect.app.R
 import com.mysmartconnect.app.ble.BleUiState
 import com.mysmartconnect.app.ble.ConnectionState
 import com.mysmartconnect.app.ble.ScannedDevice
@@ -51,6 +52,8 @@ import com.mysmartconnect.app.ui.components.SectionHeader
 import com.mysmartconnect.app.ui.components.StatTile
 import com.mysmartconnect.app.ui.components.StatusPill
 import com.mysmartconnect.app.ui.theme.RideTheme
+import com.mysmartconnect.app.vehicle.VehicleCatalog
+import com.mysmartconnect.app.vehicle.VehicleProfile
 import com.mysmartconnect.protocol.RoninManeuver
 import com.mysmartconnect.protocol.RoninTelemetry
 import java.util.Locale
@@ -61,6 +64,7 @@ fun HomeScreen(
     hasPermissions: Boolean,
     lastBikeMac: String?,
     riderName: String,
+    vehicleProfile: VehicleProfile,
     recorder: RecorderSnapshot,
     latestParked: ParkedSpot?,
     parking: ParkingTrackerSnapshot,
@@ -94,7 +98,7 @@ fun HomeScreen(
         item(key = "header") {
             ScreenHeader(
                 title = "Hi, ${riderName.ifBlank { "Rider" }}",
-                subtitle = "My Ronin · ${connectionLabel(state.connectionState)}",
+                subtitle = "My ${vehicleProfile.model} · ${connectionLabel(state.connectionState)}",
                 trailing = { ConnectionStatusPill(state.connectionState) },
             )
         }
@@ -106,12 +110,13 @@ fun HomeScreen(
         }
 
         item(key = "hero") {
-            BikeHeroCard(state = state)
+            BikeHeroCard(state = state, profile = vehicleProfile)
         }
 
         item(key = "status") {
             LinkStatusCard(
                 state = state,
+                profile = vehicleProfile,
                 hasPermissions = hasPermissions,
                 onRequestPermissions = onRequestPermissions,
                 onOpenBluetoothSettings = onOpenBluetoothSettings,
@@ -121,7 +126,7 @@ fun HomeScreen(
 
         if (state.connectionState == ConnectionState.Connected) {
             item(key = "telemetry_header") {
-                SectionHeader("Live telemetry", "Streaming from the Ronin cluster")
+                SectionHeader("Live telemetry", "Streaming from the bike cluster")
             }
             item(key = "telemetry_tiles") {
                 TelemetryTiles(state.telemetry)
@@ -205,7 +210,7 @@ fun HomeScreen(
                 } else if (!state.scanning) {
                     item(key = "devices_empty") {
                         Text(
-                            text = "No devices yet. Tap Scan, turn on the Ronin ignition, and select the TVS cluster.",
+                            text = "No devices yet. Tap Scan, turn on the bike ignition, and select the TVS cluster.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -222,9 +227,16 @@ private fun connectionLabel(state: ConnectionState): String = when (state) {
     ConnectionState.Disconnected -> "Offline"
 }
 
+private fun vehicleHeading(profile: VehicleProfile): String = when (profile.key) {
+    VehicleCatalog.KEY_TVS_DEFAULT -> "TVS SmartXonnect cluster"
+    else -> profile.displayName
+}
+
 @Composable
-private fun BikeHeroCard(state: BleUiState) {
+private fun BikeHeroCard(state: BleUiState, profile: VehicleProfile) {
     val colors = RideTheme.colors
+    val illustration = vehicleImageIsIllustration(profile)
+    val mediaShape = RoundedCornerShape(22.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -238,7 +250,7 @@ private fun BikeHeroCard(state: BleUiState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Overline("2026 TVS RONIN MID · U368", color = colors.heroMuted)
+                    Overline(profile.subtitle, color = colors.heroMuted)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = connectionLabel(state.connectionState),
@@ -257,15 +269,30 @@ private fun BikeHeroCard(state: BleUiState) {
                 )
             }
 
-            Image(
-                painter = painterResource(R.drawable.ronin_hero),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f)
-                    .padding(vertical = 2.dp),
-            )
+                    .clip(mediaShape)
+                    .background(Color.White.copy(alpha = if (illustration) 0.06f else 0.10f))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), mediaShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(vehicleImageRes(profile)),
+                    contentDescription = profile.displayName,
+                    contentScale = if (illustration) ContentScale.Fit else ContentScale.Crop,
+                    modifier = if (illustration) {
+                        Modifier
+                            .fillMaxSize()
+                            .padding(8.dp)
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -336,6 +363,7 @@ private fun LiveRecordingBanner(recorder: RecorderSnapshot) {
 @Composable
 private fun LinkStatusCard(
     state: BleUiState,
+    profile: VehicleProfile,
     hasPermissions: Boolean,
     onRequestPermissions: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
@@ -361,7 +389,7 @@ private fun LinkStatusCard(
         if (state.connectionState == ConnectionState.Connected) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "2026 TVS Ronin Mid (U368)",
+                text = vehicleHeading(profile),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -386,7 +414,7 @@ private fun LinkStatusCard(
         if (!hasPermissions) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Bluetooth Scan & Connect permissions are required to discover and talk to the Ronin cluster.",
+                text = "Bluetooth Scan & Connect permissions are required to discover and talk to the bike cluster.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -539,7 +567,7 @@ private fun ScanControls(
                     modifier = Modifier.weight(1f),
                     enabled = state.connectionState != ConnectionState.Connecting,
                 ) {
-                    Text("Scan for Ronin / TVS", maxLines = 1)
+                    Text("Scan for TVS", maxLines = 1)
                 }
             }
             if (lastBikeMac != null &&
@@ -609,7 +637,7 @@ private fun ClusterControlsCard(
     onSendTestNav: (RoninManeuver) -> Unit,
     onSendTestCall: (String) -> Unit,
 ) {
-    var bannerText by remember { mutableStateOf("HELLO RONIN") }
+    var bannerText by remember { mutableStateOf("HELLO RIDER") }
     var riderInput by remember(riderName) { mutableStateOf(riderName) }
 
     InstrumentCard {

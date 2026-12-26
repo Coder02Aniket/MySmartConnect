@@ -74,6 +74,17 @@ data class TripSample(
     val isPreRoll: Boolean = false,
 )
 
+/** Optional GPS fix recorded while a trip is active (only when the rider enables route saving). */
+data class TripTrackPoint(
+    val seq: Int,
+    val wallMs: Long,
+    val lat: Double,
+    val lon: Double,
+    val accuracyM: Double,
+    val altitudeM: Double? = null,
+    val speedKph: Double? = null,
+)
+
 /** Full trip row as stored in SQLite plus decoded sample data where needed. */
 data class TripRecord(
     val id: Long = 0L,

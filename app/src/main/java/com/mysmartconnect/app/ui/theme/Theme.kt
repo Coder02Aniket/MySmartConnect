@@ -26,20 +26,15 @@ import com.mysmartconnect.app.R
  * Midnight Ride follows the modern companion-app language: deep navy canvas, soft indigo
  * cards, an indigo-to-blue hero slab, glacial cyan for live data and a warm ember orange for
  * the primary action. Daylight Ride is the same system on a cool paper-white canvas.
- * Display type is Barlow (bundled OFL font, offline) for bold modern numerals; Barlow Condensed
- * is reserved for small instrument overlines. Hex/debug data keeps the platform monospace.
+ * Display and body type is Manrope (bundled OFL font family, offline) for clean modern numerals
+ * and readable instrument copy. Hex/debug data keeps the platform monospace.
  */
-val BarlowFamily: FontFamily = FontFamily(
-    Font(R.font.barlow_regular, FontWeight.Normal),
-    Font(R.font.barlow_medium, FontWeight.Medium),
-    Font(R.font.barlow_semibold, FontWeight.SemiBold),
-    Font(R.font.barlow_bold, FontWeight.Bold),
-)
-
-val BarlowCondensedFamily: FontFamily = FontFamily(
-    Font(R.font.barlow_condensed_medium, FontWeight.Medium),
-    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
-    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+val ManropeFamily: FontFamily = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
 )
 
 private val MidnightRideScheme = darkColorScheme(
@@ -211,100 +206,100 @@ object RideTheme {
 
 private val RideTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = BarlowFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 56.sp,
         lineHeight = 58.sp,
-        letterSpacing = (-1.0).sp,
+        letterSpacing = (-1.2).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = BarlowFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 44.sp,
         lineHeight = 46.sp,
-        letterSpacing = (-0.8).sp,
+        letterSpacing = (-1.0).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = BarlowFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 36.sp,
         lineHeight = 40.sp,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.7).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = BarlowFamily,
-        fontWeight = FontWeight.Bold,
+        fontFamily = ManropeFamily,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 32.sp,
         lineHeight = 36.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.5).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.3).sp,
+        letterSpacing = (-0.4).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.1).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
         letterSpacing = 0.1.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = BarlowFamily,
+        fontFamily = ManropeFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,

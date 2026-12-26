@@ -50,18 +50,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mysmartconnect.app.alerts.AlertBridge
+import com.mysmartconnect.app.alerts.AlertPrefs
+import com.mysmartconnect.app.alerts.HandlebarExecutor
+import com.mysmartconnect.app.alerts.HandlebarUiState
 import com.mysmartconnect.app.ble.BlePermissions
 import com.mysmartconnect.app.ble.BleViewModel
+import com.mysmartconnect.app.data.AppPrefs
+import com.mysmartconnect.app.data.TripDetail
 import com.mysmartconnect.app.nav.LiveNavBridge
 import com.mysmartconnect.app.nav.NotificationAccess
 import com.mysmartconnect.app.parking.ManualSaveResult
 import com.mysmartconnect.app.parking.ParkedSpot
 import com.mysmartconnect.app.parking.ParkingPermissions
+import com.mysmartconnect.app.trips.domain.GpxExporter
+import com.mysmartconnect.app.trips.domain.GpxPoint
 import com.mysmartconnect.app.trips.domain.TripFormat
+import com.mysmartconnect.app.ui.CareScreen
+import com.mysmartconnect.app.ui.CareViewModel
 import com.mysmartconnect.app.ui.DiagnosticsScreen
 import com.mysmartconnect.app.ui.HomeScreen
 import com.mysmartconnect.app.ui.MapsNavScreen
@@ -72,7 +83,12 @@ import com.mysmartconnect.app.ui.parkedSpotClipboardText
 import com.mysmartconnect.app.ui.parkedSpotShareText
 import com.mysmartconnect.app.ui.theme.MySmartConnectTheme
 import com.mysmartconnect.app.ui.theme.RideTheme
+import com.mysmartconnect.app.vehicle.VehicleCatalog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,6 +105,7 @@ class MainActivity : ComponentActivity() {
 private enum class MainTab(val label: String) {
     Home("Home"),
     Trips("Trips"),
+    Care("Care"),
     Navigation("Nav"),
     Diagnostics("Hex"),
     Setup("Setup"),
@@ -98,6 +115,7 @@ private enum class MainTab(val label: String) {
 private fun AppRoot(
     bleViewModel: BleViewModel = viewModel(),
     tripsViewModel: TripsViewModel = viewModel(),
+    careViewModel: CareViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -106,7 +124,25 @@ private fun AppRoot(
 
     val state by bleViewModel.state.collectAsState()
     val riderName by bleViewModel.riderName.collectAsState()
+    val appGraph = remember(context) {
+        (context.applicationContext as? SmartConnectApp)?.graph
+    }
+    val appPrefs = remember(context) {
+        appGraph?.prefs ?: AppPrefs(context.applicationContext)
+    }
+    val alertPrefs = remember(context) {
+        appGraph?.alertPrefs ?: AlertPrefs.get(context.applicationContext)
+    }
+    val lastConnectedVehicleKey by appPrefs.lastConnectedVehicleKey.collectAsState()
+    val vehicleOverrideKey by appPrefs.vehicleOverrideKey.collectAsState()
+    val lastConnectedName by appPrefs.lastConnectedName.collectAsState()
     val navState by LiveNavBridge.state.collectAsState()
+    val alertSettings by alertPrefs.settings.collectAsState()
+    val alertState by AlertBridge.state.collectAsState()
+    val handlebarEnabled by alertPrefs.handlebarEnabled.collectAsState()
+    val handlebarMapping by alertPrefs.handlebarMapping.collectAsState()
+    val fallbackHandlebarFlow = remember { MutableStateFlow(HandlebarUiState()) }
+    val handlebarState by (appGraph?.handlebarBridge?.state ?: fallbackHandlebarFlow).collectAsState()
 
     val parkedSpots by tripsViewModel.parkedSpots.collectAsState()
     val recorder by tripsViewModel.recorder.collectAsState()
@@ -114,6 +150,10 @@ private fun AppRoot(
     val parkingEnabled by tripsViewModel.parkingEnabled.collectAsState()
     val tripRecordingEnabled by tripsViewModel.tripRecordingEnabled.collectAsState()
     val manualSaveBusy by tripsViewModel.manualSaveBusy.collectAsState()
+
+    val careState by careViewModel.state.collectAsState()
+    val routeEnabled by careViewModel.routeEnabled.collectAsState()
+    val routeSnapshot by careViewModel.routeSnapshot.collectAsState()
 
     var hasPermissions by remember { mutableStateOf(BlePermissions.allGranted(context)) }
     var hasNotificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
@@ -162,6 +202,8 @@ private fun AppRoot(
         hasFineLocation = ParkingPermissions.hasFineLocation(context)
         hasAnyLocation = ParkingPermissions.hasAnyLocation(context)
         tripsViewModel.refreshParkingPermission()
+        careViewModel.refreshLocationPermission()
+        ClusterLinkService.refresh(context)
         if (pendingSaveAfterGrant) {
             pendingSaveAfterGrant = false
             if (hasFineLocation) {
@@ -213,6 +255,84 @@ private fun AppRoot(
         }
     }
 
+    fun copyCoach(text: String) {
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Ride Coach", text))
+            showMessage("Ride review copied.")
+        } catch (_: Throwable) {
+            showMessage("Could not copy to clipboard.")
+        }
+    }
+
+    fun shareCoach(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "MySmartConnect Ride Review")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        try {
+            context.startActivity(Intent.createChooser(send, "Share ride review"))
+        } catch (_: Throwable) {
+            showMessage("No app is available to share this review.")
+        }
+    }
+
+    fun exportGpx(detail: TripDetail) {
+        val gpxPoints = detail.trackPoints.map { p ->
+            GpxPoint(
+                wallMs = p.wallMs,
+                lat = p.lat,
+                lon = p.lon,
+                accuracyM = p.accuracyM,
+                altitudeM = p.altitudeM,
+                speedKph = p.speedKph,
+            )
+        }
+        if (!GpxExporter.hasExportableTrack(gpxPoints)) {
+            showMessage("This trip has no GPS track to export.")
+            return
+        }
+        val title = "Ride ${TripFormat.formatDateTime(detail.trip.startedAtMs, detail.trip.startUtcOffsetMin)}"
+        val desc = "${TripFormat.formatDistance(detail.summary.distanceKm)} · ${TripFormat.formatDuration(detail.summary.durationMs)}"
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val xml = GpxExporter.buildGpx(title, gpxPoints, desc)
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val file = File(dir, "trip_${detail.trip.id}.gpx")
+                    file.writeText(xml, Charsets.UTF_8)
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                }.getOrNull()
+            }
+            if (uri == null) {
+                showMessage("Could not prepare GPX file.")
+                return@launch
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/gpx+xml"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                context.startActivity(Intent.createChooser(send, "Export trip GPX"))
+            } catch (_: Throwable) {
+                showMessage("No app is available to receive GPX files.")
+            }
+        }
+    }
+
+    fun openNotificationAccess() {
+        try {
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: Throwable) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+            )
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (!BlePermissions.allGranted(context)) {
             permissionLauncher.launch(BlePermissions.required())
@@ -235,6 +355,8 @@ private fun AppRoot(
                 hasFineLocation = fine
                 hasAnyLocation = ParkingPermissions.hasAnyLocation(context)
                 tripsViewModel.refreshParkingPermission()
+                careViewModel.refreshLocationPermission()
+                AlertBridge.refreshStatus(context)
                 bleViewModel.ble.refreshBluetoothState()
             }
         }
@@ -246,6 +368,7 @@ private fun AppRoot(
 
     val onParkingToggle: (Boolean) -> Unit = { enabled ->
         tripsViewModel.setParkingEnabled(enabled)
+        ClusterLinkService.refresh(context)
         if (enabled) {
             hasFineLocation = ParkingPermissions.hasFineLocation(context)
             if (!hasFineLocation) {
@@ -254,6 +377,18 @@ private fun AppRoot(
             }
         } else {
             pendingSaveAfterGrant = false
+        }
+    }
+
+    val onRouteToggle: (Boolean) -> Unit = { enabled ->
+        careViewModel.setRouteRecordingEnabled(enabled)
+        ClusterLinkService.refresh(context)
+        if (enabled) {
+            hasFineLocation = ParkingPermissions.hasFineLocation(context)
+            if (!hasFineLocation) {
+                pendingSaveAfterGrant = false
+                locationPermissionLauncher.launch(ParkingPermissions.required())
+            }
         }
     }
 
@@ -287,6 +422,7 @@ private fun AppRoot(
                     hasPermissions = hasPermissions,
                     lastBikeMac = bleViewModel.lastBikeMac,
                     riderName = riderName,
+                    vehicleProfile = VehicleCatalog.resolve(vehicleOverrideKey, lastConnectedVehicleKey),
                     recorder = recorder,
                     latestParked = latestParked,
                     parking = parking,
@@ -332,22 +468,43 @@ private fun AppRoot(
                         onOpenInMaps = { openParkedInMaps(it) },
                         onCopyParked = { copyParked(it) },
                         onShareParked = { shareParked(it) },
+                        onCopyCoach = { copyCoach(it) },
+                        onShareCoach = { shareCoach(it) },
+                        onExportGpx = { exportGpx(it) },
                     )
                 }
+
+                MainTab.Care -> CareScreen(
+                    state = careState,
+                    connectionState = state.connectionState,
+                    routeEnabled = routeEnabled,
+                    routeSnapshot = routeSnapshot,
+                    hasFineLocation = hasFineLocation,
+                    onAddFuelFill = { atMs, odo, litres, price, full, note ->
+                        careViewModel.addFuelFill(atMs, odo, litres, price, full, note)
+                        showMessage("Fuel fill logged.")
+                    },
+                    onDeleteFuelFill = { id ->
+                        careViewModel.deleteFuelFill(id)
+                        showMessage("Fuel entry removed.")
+                    },
+                    onLogMaintenance = { code, title, atMs, odo, note ->
+                        careViewModel.logMaintenance(code, title, atMs, odo, note)
+                        showMessage("$title logged.")
+                    },
+                    onDeleteMaintenanceLog = { id ->
+                        careViewModel.deleteMaintenanceLog(id)
+                        showMessage("Service entry removed.")
+                    },
+                    onRouteToggle = onRouteToggle,
+                    onGrantLocation = onGrantLocation,
+                )
 
                 MainTab.Navigation -> MapsNavScreen(
                     navState = navState,
                     bleState = state,
                     hasNotificationAccess = hasNotificationAccess,
-                    onOpenNotificationAccess = {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        } catch (_: Throwable) {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
-                            )
-                        }
-                    },
+                    onOpenNotificationAccess = { openNotificationAccess() },
                     onOpenHome = { selectedTabName = MainTab.Home.name },
                     onOpenMaps = { openGoogleMaps(context) },
                     onToggleMirror = { LiveNavBridge.setMirrorEnabled(context, it) },
@@ -365,11 +522,54 @@ private fun AppRoot(
                     connectionState = state.connectionState,
                     tripRecordingEnabled = tripRecordingEnabled,
                     parkingEnabled = parkingEnabled,
+                    routeRecordingEnabled = routeEnabled,
                     hasFineLocation = hasFineLocation,
                     hasAnyLocation = hasAnyLocation,
+                    hasNotificationAccess = hasNotificationAccess,
+                    alertSettings = alertSettings,
+                    alertState = alertState,
+                    handlebarEnabled = handlebarEnabled,
+                    handlebarMapping = handlebarMapping,
+                    handlebarState = handlebarState,
                     onTripRecordingToggle = { tripsViewModel.setTripRecordingEnabled(it) },
                     onParkingToggle = onParkingToggle,
+                    onRouteRecordingToggle = onRouteToggle,
                     onGrantLocation = onGrantLocation,
+                    onOpenNotificationAccess = { openNotificationAccess() },
+                    onCallsAlertToggle = {
+                        alertPrefs.setCallsEnabled(it)
+                        AlertBridge.refreshStatus(context)
+                    },
+                    onSmsAlertToggle = {
+                        alertPrefs.setSmsEnabled(it)
+                        AlertBridge.refreshStatus(context)
+                    },
+                    onWhatsappAlertToggle = {
+                        alertPrefs.setWhatsappEnabled(it)
+                        AlertBridge.refreshStatus(context)
+                    },
+                    onVipOnlyToggle = {
+                        alertPrefs.setVipOnly(it)
+                        AlertBridge.refreshStatus(context)
+                    },
+                    onSaveVipContacts = {
+                        alertPrefs.setVipContacts(it)
+                        showMessage("VIP list saved.")
+                    },
+                    onHandlebarToggle = { alertPrefs.setHandlebarEnabled(it) },
+                    onAssignHandlebar = { action, code ->
+                        alertPrefs.assignHandlebar(action, code)
+                        showMessage("Mapped ${action.label}.")
+                    },
+                    onClearHandlebarAction = { action ->
+                        alertPrefs.removeHandlebar(action)
+                        showMessage("Cleared ${action.label}.")
+                    },
+                    onTestHandlebarAction = { action ->
+                        HandlebarExecutor.execute(context, bleViewModel.ble, action) { _, detail ->
+                            showMessage("${action.label}: $detail")
+                        }
+                    },
                     onDeleteTrips = {
                         tripsViewModel.deleteAllTrips { showMessage("Trip history deleted.") }
                     },
@@ -383,6 +583,10 @@ private fun AppRoot(
                         }
                     },
                     onForgetBike = { bleViewModel.forgetSavedBike() },
+                    vehicleOverrideKey = vehicleOverrideKey,
+                    lastConnectedVehicleKey = lastConnectedVehicleKey,
+                    lastConnectedName = lastConnectedName,
+                    onSelectVehicle = { key -> appPrefs.setVehicleOverride(key) },
                 )
             }
         }
@@ -428,7 +632,7 @@ private fun RideBottomBar(
                             text = tab.label,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                             ),
                             color = if (isSelected) RideTheme.colors.navActiveContent else RideTheme.colors.navInactive,
                             maxLines = 1,

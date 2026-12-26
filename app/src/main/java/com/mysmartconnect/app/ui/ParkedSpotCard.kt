@@ -180,7 +180,7 @@ fun ParkedSpotCard(
             Text(
                 text = when {
                     !parkingEnabled ->
-                        "Turn on Save parked location to capture the bike's spot when the Ronin link drops while parked, or save it manually."
+                        "Turn on Save parked location to capture the bike's spot when the bike link drops while parked, or save it manually."
                     !hasLocationPermission ->
                         "Allow precise location so MySmartConnect can save where you parked. The app is offline and never uploads it."
                     else ->

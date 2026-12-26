@@ -4,8 +4,17 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
+import com.mysmartconnect.app.care.domain.FuelFill
+import com.mysmartconnect.app.care.domain.MaintenanceLogEntry
+import com.mysmartconnect.app.care.domain.MaintenanceRecord
+import com.mysmartconnect.app.data.TripDatabase.Companion.TABLE_FUEL_FILLS
+import com.mysmartconnect.app.data.TripDatabase.Companion.TABLE_MAINTENANCE_LOGS
+import com.mysmartconnect.app.data.TripDatabase.Companion.TABLE_MAINTENANCE_STATE
 import com.mysmartconnect.app.data.TripDatabase.Companion.TABLE_PARKED_SPOTS
+import com.mysmartconnect.app.data.TripDatabase.Companion.TABLE_TRACK_POINTS
 import com.mysmartconnect.app.data.TripDatabase.Companion.TABLE_TRIPS
+import com.mysmartconnect.app.trips.domain.GpxPoint
+import com.mysmartconnect.app.trips.model.TripTrackPoint
 import com.mysmartconnect.app.parking.ParkedSpot
 import com.mysmartconnect.app.parking.ParkingQuality
 import com.mysmartconnect.app.parking.ParkingTrigger
@@ -44,6 +53,7 @@ data class TripDetail(
     val samples: List<TripSample>,
     val summary: TripSummary,
     val panels: List<ChartPanelData>,
+    val trackPoints: List<TripTrackPoint> = emptyList(),
 )
 
 enum class CloseOutcome { CLOSED, PENDING_SHORT, DELETED }
@@ -301,11 +311,26 @@ class TripRepository(
         val samples = querySamples(db, tripId)
         val summary = TripAnalyzer.analyze(trip, samples, analyticsConfig)
         val panels = TripAnalyzer.buildChartPanels(trip, samples, analyticsConfig.defaultMaxPoints)
-        TripDetail(trip = trip, samples = samples, summary = summary, panels = panels)
+        val trackPoints = queryTrackPoints(db, tripId)
+        TripDetail(
+            trip = trip,
+            samples = samples,
+            summary = summary,
+            panels = panels,
+            trackPoints = trackPoints,
+        )
     }
 
     suspend fun deleteTrip(tripId: Long) = withContext(dbDispatcher) {
-        helper.writableDatabase.delete(TABLE_TRIPS, "id = ?", arrayOf(tripId.toString()))
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_TRACK_POINTS, "trip_id = ?", arrayOf(tripId.toString()))
+            db.delete(TABLE_TRIPS, "id = ?", arrayOf(tripId.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
         bump()
     }
 
@@ -313,6 +338,7 @@ class TripRepository(
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            db.delete(TABLE_TRACK_POINTS, null, null)
             db.delete(TABLE_SAMPLES, null, null)
             db.delete(TABLE_TRIPS, null, null)
             db.setTransactionSuccessful()
@@ -320,6 +346,295 @@ class TripRepository(
             db.endTransaction()
         }
         bump()
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Trip GPS track points (optional route recording for GPX export)
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * Appends one GPS fix to the active trip's track. Invalid coordinates are rejected.
+     * Does not bump [invalidation]: track points arrive while a trip is recording and the
+     * UI does not need to reload on every fix.
+     */
+    suspend fun appendTrackPoint(
+        tripId: Long,
+        wallMs: Long,
+        lat: Double,
+        lon: Double,
+        accuracyM: Double,
+        altitudeM: Double? = null,
+        speedKph: Double? = null,
+    ): Boolean = withContext(dbDispatcher) {
+        if (!lat.isFinite() || !lon.isFinite()) return@withContext false
+        if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return@withContext false
+        val db = helper.writableDatabase
+        try {
+            val maxSeq = scalarLong(
+                db,
+                "SELECT MAX(seq) FROM $TABLE_TRACK_POINTS WHERE trip_id = ?",
+                arrayOf(tripId.toString()),
+            ) ?: -1L
+            val cv = ContentValues().apply {
+                put("trip_id", tripId)
+                put("seq", (maxSeq + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                put("wall_ms", wallMs)
+                put("lat", lat)
+                put("lon", lon)
+                put("accuracy_m", if (accuracyM.isFinite() && accuracyM >= 0.0) accuracyM else 0.0)
+                if (altitudeM != null && altitudeM.isFinite()) put("altitude_m", altitudeM) else putNull("altitude_m")
+                if (speedKph != null && speedKph.isFinite()) put("speed_kph", speedKph) else putNull("speed_kph")
+            }
+            db.insertOrThrow(TABLE_TRACK_POINTS, null, cv)
+            true
+        } catch (_: SQLiteException) {
+            false
+        }
+    }
+
+    suspend fun listTrackPoints(tripId: Long): List<TripTrackPoint> = withContext(dbDispatcher) {
+        queryTrackPoints(helper.readableDatabase, tripId)
+    }
+
+    /** Track points ready for [com.mysmartconnect.app.trips.domain.GpxExporter]. */
+    suspend fun loadGpxPoints(tripId: Long): List<GpxPoint> = withContext(dbDispatcher) {
+        queryTrackPoints(helper.readableDatabase, tripId).map { p ->
+            GpxPoint(
+                wallMs = p.wallMs,
+                lat = p.lat,
+                lon = p.lon,
+                accuracyM = p.accuracyM,
+                altitudeM = p.altitudeM,
+                speedKph = p.speedKph,
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Fuel fills
+    // ---------------------------------------------------------------------------------------
+
+    suspend fun addFuelFill(
+        fill: FuelFill,
+        nowWallMs: Long = System.currentTimeMillis(),
+    ): Long = withContext(dbDispatcher) {
+        val db = helper.writableDatabase
+        val id = db.insertOrThrow(
+            TABLE_FUEL_FILLS,
+            null,
+            ContentValues().apply {
+                put("filled_at_ms", fill.atMs)
+                put("odometer_km", fill.odometerKm)
+                put("litres", fill.litres)
+                if (fill.pricePerLitre != null && fill.pricePerLitre.isFinite()) {
+                    put("price_per_litre", fill.pricePerLitre)
+                } else {
+                    putNull("price_per_litre")
+                }
+                put("full_tank", if (fill.fullTank) 1 else 0)
+                put("note", fill.note?.trim()?.takeIf { it.isNotEmpty() })
+                put("created_at_ms", nowWallMs)
+            },
+        )
+        bump()
+        id
+    }
+
+    suspend fun updateFuelFill(fill: FuelFill): Boolean = withContext(dbDispatcher) {
+        if (fill.id <= 0L) return@withContext false
+        val db = helper.writableDatabase
+        val rows = db.update(
+            TABLE_FUEL_FILLS,
+            ContentValues().apply {
+                put("filled_at_ms", fill.atMs)
+                put("odometer_km", fill.odometerKm)
+                put("litres", fill.litres)
+                if (fill.pricePerLitre != null && fill.pricePerLitre.isFinite()) {
+                    put("price_per_litre", fill.pricePerLitre)
+                } else {
+                    putNull("price_per_litre")
+                }
+                put("full_tank", if (fill.fullTank) 1 else 0)
+                put("note", fill.note?.trim()?.takeIf { it.isNotEmpty() })
+            },
+            "id = ?",
+            arrayOf(fill.id.toString()),
+        )
+        if (rows > 0) bump()
+        rows > 0
+    }
+
+    suspend fun deleteFuelFill(id: Long) = withContext(dbDispatcher) {
+        helper.writableDatabase.delete(TABLE_FUEL_FILLS, "id = ?", arrayOf(id.toString()))
+        bump()
+    }
+
+    /** All fills, newest first by time then highest odometer. */
+    suspend fun listFuelFills(): List<FuelFill> = withContext(dbDispatcher) {
+        val db = helper.readableDatabase
+        val list = mutableListOf<FuelFill>()
+        db.rawQuery(
+            "SELECT * FROM $TABLE_FUEL_FILLS ORDER BY filled_at_ms DESC, odometer_km DESC, id DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                list += FuelFill(
+                    id = c.getLong(c.getColumnIndexOrThrow("id")),
+                    atMs = c.getLong(c.getColumnIndexOrThrow("filled_at_ms")),
+                    odometerKm = c.getDouble(c.getColumnIndexOrThrow("odometer_km")),
+                    litres = c.getDouble(c.getColumnIndexOrThrow("litres")),
+                    pricePerLitre = c.getDoubleOrNull("price_per_litre"),
+                    fullTank = c.getInt(c.getColumnIndexOrThrow("full_tank")) != 0,
+                    note = c.getStringOrNull("note"),
+                )
+            }
+        }
+        list
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Maintenance state / service log
+    // ---------------------------------------------------------------------------------------
+
+    suspend fun listMaintenanceRecords(): Map<String, MaintenanceRecord> = withContext(dbDispatcher) {
+        val db = helper.readableDatabase
+        val map = mutableMapOf<String, MaintenanceRecord>()
+        db.rawQuery("SELECT * FROM $TABLE_MAINTENANCE_STATE", null).use { c ->
+            while (c.moveToNext()) {
+                val code = c.getString(c.getColumnIndexOrThrow("code"))
+                map[code] = MaintenanceRecord(
+                    code = code,
+                    lastDoneAtMs = c.getLongOrNull("last_done_at_ms"),
+                    lastDoneOdoKm = c.getDoubleOrNull("last_done_odo_km"),
+                    note = c.getStringOrNull("note"),
+                )
+            }
+        }
+        map
+    }
+
+    suspend fun listMaintenanceLogs(): List<MaintenanceLogEntry> = withContext(dbDispatcher) {
+        val db = helper.readableDatabase
+        val list = mutableListOf<MaintenanceLogEntry>()
+        db.rawQuery(
+            "SELECT * FROM $TABLE_MAINTENANCE_LOGS ORDER BY performed_at_ms DESC, id DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                list += MaintenanceLogEntry(
+                    id = c.getLong(c.getColumnIndexOrThrow("id")),
+                    code = c.getString(c.getColumnIndexOrThrow("code")),
+                    title = c.getString(c.getColumnIndexOrThrow("title")),
+                    performedAtMs = c.getLong(c.getColumnIndexOrThrow("performed_at_ms")),
+                    odometerKm = c.getDouble(c.getColumnIndexOrThrow("odometer_km")),
+                    note = c.getStringOrNull("note"),
+                )
+            }
+        }
+        list
+    }
+
+    /**
+     * Records a completed maintenance event and updates the per-code state row to reflect the
+     * latest log entry (by performed time, then id). Atomic.
+     */
+    suspend fun logMaintenance(
+        code: String,
+        title: String,
+        performedAtMs: Long,
+        odometerKm: Double,
+        note: String? = null,
+        nowWallMs: Long = System.currentTimeMillis(),
+    ): Long = withContext(dbDispatcher) {
+        val db = helper.writableDatabase
+        var id = -1L
+        db.beginTransaction()
+        try {
+            id = db.insertOrThrow(
+                TABLE_MAINTENANCE_LOGS,
+                null,
+                ContentValues().apply {
+                    put("code", code)
+                    put("title", title)
+                    put("performed_at_ms", performedAtMs)
+                    put("odometer_km", odometerKm)
+                    put("note", note?.trim()?.takeIf { it.isNotEmpty() })
+                    put("created_at_ms", nowWallMs)
+                },
+            )
+            refreshMaintenanceState(db, code)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        bump()
+        id
+    }
+
+    /** Deletes a service log entry and recomputes the code's state from remaining entries. */
+    suspend fun deleteMaintenanceLog(id: Long): Boolean = withContext(dbDispatcher) {
+        val db = helper.writableDatabase
+        var code: String? = null
+        var deleted = false
+        db.beginTransaction()
+        try {
+            db.rawQuery(
+                "SELECT code FROM $TABLE_MAINTENANCE_LOGS WHERE id = ?",
+                arrayOf(id.toString()),
+            ).use { c -> if (c.moveToFirst()) code = c.getString(0) }
+            val rows = db.delete(TABLE_MAINTENANCE_LOGS, "id = ?", arrayOf(id.toString()))
+            deleted = rows > 0
+            if (deleted && code != null) refreshMaintenanceState(db, code!!)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        if (deleted) bump()
+        deleted
+    }
+
+    private fun refreshMaintenanceState(db: SQLiteDatabase, code: String) {
+        var latestAt: Long? = null
+        var latestOdo: Double? = null
+        var latestNote: String? = null
+        db.rawQuery(
+            "SELECT performed_at_ms, odometer_km, note FROM $TABLE_MAINTENANCE_LOGS " +
+                "WHERE code = ? ORDER BY performed_at_ms DESC, id DESC LIMIT 1",
+            arrayOf(code),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                latestAt = c.getLong(0)
+                latestOdo = c.getDouble(1)
+                latestNote = if (c.isNull(2)) null else c.getString(2)
+            }
+        }
+        val at = latestAt
+        if (at == null) {
+            db.delete(TABLE_MAINTENANCE_STATE, "code = ?", arrayOf(code))
+        } else {
+            val odo = latestOdo
+            val note = latestNote
+            val cv = ContentValues().apply {
+                put("code", code)
+                put("last_done_at_ms", at)
+                if (odo != null && odo.isFinite()) put("last_done_odo_km", odo) else putNull("last_done_odo_km")
+                if (note != null) put("note", note) else putNull("note")
+            }
+            db.insertWithOnConflict(TABLE_MAINTENANCE_STATE, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    /** Latest odometer seen in stored trips (active or closed), used as fallback when offline. */
+    suspend fun latestKnownOdometerKm(): Double? = withContext(dbDispatcher) {
+        val db = helper.readableDatabase
+        db.rawQuery(
+            "SELECT CASE WHEN end_odo_tenths IS NOT NULL THEN end_odo_tenths ELSE start_odo_tenths END AS odo " +
+                "FROM $TABLE_TRIPS WHERE end_odo_tenths IS NOT NULL OR start_odo_tenths IS NOT NULL " +
+                "ORDER BY started_at_ms DESC, id DESC LIMIT 1",
+            null,
+        ).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) / 10.0 else null
+        }
     }
 
     /** Most recent trip to link a parked spot to: active trip, or one closed within 10 min. */
@@ -426,6 +741,7 @@ class TripRepository(
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            db.delete(TABLE_TRACK_POINTS, null, null)
             db.delete(TABLE_SAMPLES, null, null)
             db.delete(TABLE_TRIPS, null, null)
             db.delete(TABLE_PARKED_SPOTS, null, null)
@@ -587,6 +903,28 @@ class TripRepository(
                     monoMs = mono,
                     telemetry = decoded.telemetry,
                     isPreRoll = decoded.isPreRoll,
+                )
+            }
+        }
+        return list
+    }
+
+    private fun queryTrackPoints(db: SQLiteDatabase, tripId: Long): List<TripTrackPoint> {
+        val list = mutableListOf<TripTrackPoint>()
+        db.rawQuery(
+            "SELECT seq, wall_ms, lat, lon, accuracy_m, altitude_m, speed_kph FROM $TABLE_TRACK_POINTS " +
+                "WHERE trip_id = ? ORDER BY seq ASC",
+            arrayOf(tripId.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                list += TripTrackPoint(
+                    seq = c.getInt(0),
+                    wallMs = c.getLong(1),
+                    lat = c.getDouble(2),
+                    lon = c.getDouble(3),
+                    accuracyM = c.getDouble(4),
+                    altitudeM = c.getDoubleOrNull("altitude_m"),
+                    speedKph = c.getDoubleOrNull("speed_kph"),
                 )
             }
         }

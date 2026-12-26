@@ -77,7 +77,7 @@ class ClusterLinkService : Service() {
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val prefs = AppPrefs(this)
-            if (prefs.isParkingEnabled && ParkingPermissions.hasFineLocation(this)) {
+            if ((prefs.isParkingEnabled || prefs.isRouteRecordingEnabled) && ParkingPermissions.hasFineLocation(this)) {
                 types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             }
         }
@@ -91,7 +91,7 @@ class ClusterLinkService : Service() {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Ronin link",
+            "Bike link",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = "Keeps telemetry and Google Maps turn-by-turn alive while riding"
@@ -113,7 +113,7 @@ class ClusterLinkService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_nav)
             .setContentTitle("MySmartConnect")
-            .setContentText("Ronin connected — telemetry & Maps turn-by-turn active")
+            .setContentText("Bike connected — telemetry & Maps turn-by-turn active")
             .setContentIntent(pending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

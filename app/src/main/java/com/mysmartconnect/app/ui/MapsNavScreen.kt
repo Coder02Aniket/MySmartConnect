@@ -84,7 +84,7 @@ fun MapsNavScreen(
         item(key = "header") {
             ScreenHeader(
                 title = "Navigate",
-                subtitle = "Google Maps → Ronin LCD",
+                subtitle = "Google Maps → cluster LCD",
                 trailing = { ConnectionStatusPill(bleState.connectionState) },
             )
         }
@@ -346,9 +346,9 @@ private fun WaitingCard(
                 !hasNotificationAccess ->
                     "Grant Notification access below so MySmartConnect can read Google Maps' navigation notification."
                 !bikeConnected ->
-                    "Connect to your Ronin on the Home tab, then start a route in Google Maps."
+                    "Connect your bike on the Home tab, then start a route in Google Maps."
                 else ->
-                    "Open Google Maps and start a route. Turn arrows, distance and road name will appear here and on the Ronin LCD automatically."
+                    "Open Google Maps and start a route. Turn arrows, distance and road name will appear here and on the cluster LCD automatically."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -377,13 +377,13 @@ private fun SetupCard(
         Overline("Setup")
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "Google Maps → Ronin LCD",
+            text = "Google Maps → cluster LCD",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Live turn-by-turn: the Ronin cluster shows the maneuver arrow, distance to the turn and a short road name while Google Maps navigates on this phone.",
+            text = "Live turn-by-turn: the bike cluster shows the maneuver arrow, distance to the turn and a short road name while Google Maps navigates on this phone.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -412,10 +412,10 @@ private fun SetupCard(
         Spacer(modifier = Modifier.height(12.dp))
         StepRow(
             number = "2",
-            title = "Ronin BLE link",
+            title = "Bike BLE link",
             ok = bikeConnected,
             detail = if (bikeConnected) {
-                "Connected${connectedName?.let { " — $it" } ?: ""}. A silent \"Ronin link\" notification keeps it alive in the background."
+                "Connected${connectedName?.let { " — $it" } ?: ""}. A silent \"Bike link\" notification keeps it alive in the background."
             } else {
                 "Not connected yet. Connect on the Home tab (close official TVS Connect first)."
             },
@@ -500,7 +500,7 @@ private fun MirrorCard(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Mirror Google Maps to Ronin LCD",
+                    text = "Mirror Google Maps to cluster LCD",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -547,7 +547,7 @@ private fun LiveGuidanceCard(
             Column(modifier = Modifier.weight(1f)) {
                 Overline("Live cluster output")
                 Text(
-                    text = "Sent to the Ronin LCD",
+                    text = "Sent to the cluster LCD",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -563,7 +563,7 @@ private fun LiveGuidanceCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "The Ronin LCD clears turn-by-turn unless frames keep arriving, so this pair is re-sent every 0.5 s (same cadence as TVS Connect) until navigation ends.",
+            text = "The cluster LCD clears turn-by-turn unless frames keep arriving, so this pair is re-sent every 0.5 s (same cadence as TVS Connect) until navigation ends.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -612,7 +612,7 @@ private fun LiveGuidanceCard(
         if (!bikeConnected) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Bike not connected — guidance will be sent as soon as the Ronin link is up.",
+                text = "Bike not connected — guidance will be sent as soon as the bike link is up.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

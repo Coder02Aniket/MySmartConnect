@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mysmartconnect.app.ble.ConnectionState
-import com.mysmartconnect.app.ui.theme.BarlowCondensedFamily
+import com.mysmartconnect.app.ui.theme.ManropeFamily
 import com.mysmartconnect.app.ui.theme.RideTheme
 import com.mysmartconnect.protocol.RoninManeuver
 import java.util.Locale
@@ -138,9 +138,9 @@ fun Overline(
     Text(
         text = text.uppercase(Locale.US),
         style = MaterialTheme.typography.labelSmall.copy(
-            fontFamily = BarlowCondensedFamily,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.2.sp,
+            fontFamily = ManropeFamily,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.3.sp,
             fontSize = 11.sp,
         ),
         color = color,

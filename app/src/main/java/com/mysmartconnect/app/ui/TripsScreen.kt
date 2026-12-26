@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mysmartconnect.app.ble.ConnectionState
+import com.mysmartconnect.app.data.TripDetail
 import com.mysmartconnect.app.parking.ParkedSpot
 import com.mysmartconnect.app.trips.domain.TripFormat
 import com.mysmartconnect.app.trips.model.QualityFlag
@@ -67,6 +68,9 @@ fun TripsScreen(
     onOpenInMaps: (ParkedSpot) -> Unit,
     onCopyParked: (ParkedSpot) -> Unit,
     onShareParked: (ParkedSpot) -> Unit,
+    onCopyCoach: (String) -> Unit,
+    onShareCoach: (String) -> Unit,
+    onExportGpx: (TripDetail) -> Unit,
 ) {
     LaunchedEffect(selectedTripId) {
         viewModel.selectTrip(selectedTripId)
@@ -85,6 +89,9 @@ fun TripsScreen(
             state = shownState,
             onBack = onCloseTrip,
             onDelete = { viewModel.deleteTrip(openTripId) { onCloseTrip() } },
+            onCopyCoach = onCopyCoach,
+            onShareCoach = onShareCoach,
+            onExportGpx = onExportGpx,
         )
         return
     }
@@ -150,7 +157,7 @@ fun TripsScreen(
                     EmptyState(
                         title = "No trips recorded yet",
                         body = "Automatic recording starts a trip when the bike moves and ends it after 2 minutes stopped. " +
-                            "Link the Ronin on Home and take a ride — completed trips appear here with charts and analysis.",
+                            "Link your bike on Home and take a ride — completed trips appear here with charts and analysis.",
                     )
                 }
             } else {
@@ -209,7 +216,7 @@ fun TripsScreen(
                     EmptyState(
                         title = "No parked spots yet",
                         body = "With Save parked location on, MySmartConnect captures an offline GPS fix while the bike is stationary " +
-                            "and saves it when the Ronin link drops. Up to 50 spots are kept on this phone.",
+                            "and saves it when the bike link drops. Up to 50 spots are kept on this phone.",
                     )
                 }
             } else {

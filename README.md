@@ -13,7 +13,10 @@ No TVS account, no TVS servers, no cloud uploads — the app requests **no `INTE
 - **Live telemetry dashboard** — speed, RPM, gear, throttle %, fuel level, odometer, Trip A/B, distance to empty, top speed, average mileage, engine/intake temperature, battery voltage and ride mode.
 - **Cluster controls** — backlight brightness, custom LCD banner, caller alert, test navigation frames and session reset, all from the same verified frame set.
 - **Google Maps turn-by-turn mirroring** — a local `NotificationListenerService` reads the Google Maps navigation notification and mirrors the maneuver, distance, ETA and short road/instruction text to the Ronin LCD. Frames are re-sent every 500 ms while navigating (same cadence as TVS Connect) so the current direction stays on screen until the next change. Keeps running while the app is backgrounded via a foreground service.
-- **Trip recorder & analysis** — automatic ride recording with raw-sample storage, stop/link-drop segmentation, offline analysis (distance, speed/time, temperatures, battery, fuel gauge steps, gear/RPM/throttle histograms) and offline Compose Canvas timelines. See [`docs/TRIPS.md`](docs/TRIPS.md).
+- **Trip recorder, Ride Coach & GPX export** — automatic ride recording with raw-sample storage, stop/link-drop segmentation, offline analysis (distance, speed/time, temperatures, battery, fuel gauge steps, gear/RPM/throttle histograms), offline Compose Canvas timelines, deterministic **Ride Coach** feedback with Copy/Share, and optional offline GPS route recording with GPX 1.1 export. See [`docs/TRIPS.md`](docs/TRIPS.md).
+- **Bike Care (Fuel & Maintenance)** — full-tank-to-full-tank fuel mileage log and odometer/time maintenance reminders (chain lube, engine oil, periodic service) with local service history.
+- **Calls, SMS & WhatsApp alerts + Handlebar mapping** — opt-in notification bridge with VIP contact filtering and experimental handlebar switch-byte (`5A 10[11]`) action mapping (voice assistant, media controls, turn/alert readback).
+- **Dynamic vehicle hero** — automatically shows the last connected TVS model image (or generic motorcycle fallback) using bundled offline images, with a manual vehicle picker in Setup. See [`docs/VEHICLE_IMAGES.md`](docs/VEHICLE_IMAGES.md).
 - **Last parked location** — optional offline GPS pin saved when the link drops while parked or manually, with good/approximate badges, history, and Open in Maps / Copy / Share actions. Off by default and never requested at launch.
 - **Hex Log** — raw BLE frames with timestamps, UUIDs, hex, checksum and provisional XOR `0xEB` decoding, plus a raw frame sender for diagnostics.
 - **Setup checklist** — device setup tips for Bluetooth, notification access, battery optimisation and autostart so the link survives in your pocket.
@@ -103,10 +106,14 @@ app/                               Android app (Kotlin, Compose Material 3)
   src/main/.../data/               AppPrefs, SQLite trip DB and single-writer repository
   src/main/.../trips/              Trip recorder, model, codec, segmenter and analyzer
   src/main/.../parking/            Offline location source, state machine and tracker
-  src/main/.../ui/                 Home, Trips (+ detail/charts), Maps Nav, Hex Log, Setup
+  src/main/.../alerts/             Call/SMS/WhatsApp alert parser, AlertBridge, HandlebarBridge
+  src/main/.../care/               Pure-JVM fuel economy math & maintenance due calculator
+  src/main/.../coach/              Offline deterministic Ride Coach heuristics & share text
+  src/main/.../vehicle/            Offline vehicle catalog & BLE-name matching
+  src/main/.../ui/                 Home, Trips (+ Coach/GPX), Care, Nav, Hex Log, Setup
   src/main/.../ClusterLinkService.kt  Foreground service keeping BLE + nav bridge alive
   src/main/.../MainActivity.kt     Tabs, permissions, notification-access lifecycle
-  src/test/...                     Pure-JVM tests for codec, segmenter, analyzer, parking
+  src/test/...                     Pure-JVM tests for trips, parking, coach, care, alerts, GPX, vehicles
 tools/
   parse-btsnoop.mjs                BTSnoop / bugreport ZIP analyzer → Markdown report
   test-parse-btsnoop.mjs           Self-test with synthetic TVS capture
@@ -116,6 +123,7 @@ docs/
   RONIN_2026_PROTOCOL.md           Verified wire specification
   PROTOCOL_NOTES.md                Provisional protocol facts
   TRIPS.md                         Trip recorder, analysis and parked-location design
+  VEHICLE_IMAGES.md                Bundled offline vehicle images & license attribution
 captures/                          Gitignored drop folder for phone logs
 app/signing/mysmartconnect-signing.jks  Committed non-secret app signing key (builds only)
 ```
@@ -128,4 +136,4 @@ app/signing/mysmartconnect-signing.jks  Committed non-secret app signing key (bu
 - MySmartConnect itself has **no `INTERNET` permission**; opening Google Maps from the app hands off to the installed Maps app.
 - Protocol documentation is derived from a redacted Bluetooth HCI capture. Personal identifiers (rider name, exact bike MAC, street/locality text) are not included.
 - Trips and parked spots are stored only in the app-private SQLite database on the phone; Android cloud backup is disabled for the app. Fuel usage is reported as raw gauge steps and cluster average mileage only — the cluster does not expose litres, so the app never invents a km/L figure. See [`docs/TRIPS.md`](docs/TRIPS.md) for all thresholds, schema and limitations.
-- Fonts (Barlow / Barlow Condensed, SIL Open Font License) are bundled in the APK for fully offline rendering; licences are in `app/src/main/assets/fonts/`.
+- Fonts (Manrope, SIL Open Font License) are bundled in the APK for fully offline rendering; the licence is in `app/src/main/assets/fonts/`.

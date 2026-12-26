@@ -79,6 +79,9 @@ class BleManager(private val context: Context) {
     @Volatile
     private var riderName: String = "RIDER"
 
+    @Volatile
+    private var onDeviceConnected: ((deviceName: String?, address: String?) -> Unit)? = null
+
     private data class PendingWrite(
         val characteristic: BluetoothGattCharacteristic,
         val payload: ByteArray,
@@ -116,6 +119,11 @@ class BleManager(private val context: Context) {
 
     fun setRiderName(name: String) {
         riderName = name.trim().ifEmpty { "RIDER" }
+    }
+
+    /** Invoked once per successful GATT connection so the app can remember the vehicle. */
+    fun setOnDeviceConnectedListener(listener: ((deviceName: String?, address: String?) -> Unit)?) {
+        onDeviceConnected = listener
     }
 
     fun refreshBluetoothState() {
@@ -203,7 +211,9 @@ class BleManager(private val context: Context) {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    val name = runCatching { gatt.device.name }.getOrNull() ?: "TVS Ronin"
+                    val name = runCatching { gatt.device.name }.getOrNull()?.takeIf { it.isNotBlank() }
+                        ?: scannedDevices[gatt.device.address]?.name?.takeIf { it.isNotBlank() && it != "Unnamed device" }
+                        ?: "TVS"
                     _state.update {
                         it.copy(
                             connectionState = ConnectionState.Connected,
@@ -214,6 +224,7 @@ class BleManager(private val context: Context) {
                         )
                     }
                     logSystem("Connected to ${gatt.device.address} (status=$status)")
+                    runCatching { onDeviceConnected?.invoke(name, gatt.device.address) }
                     gatt.discoverServices()
                 }
 
@@ -414,10 +425,10 @@ class BleManager(private val context: Context) {
             _state.update {
                 it.copy(
                     notificationsEnabled = true,
-                    statusMessage = "Connected to 2026 Ronin — live telemetry active",
+                    statusMessage = "Connected to bike — live telemetry active",
                 )
             }
-            logSystem("Notifications enabled — starting Ronin U368 handshake & heartbeat")
+            logSystem("Notifications enabled — starting cluster handshake & heartbeat")
             startRoninSession()
             return
         }

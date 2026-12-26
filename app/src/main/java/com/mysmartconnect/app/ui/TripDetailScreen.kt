@@ -1,5 +1,6 @@
 package com.mysmartconnect.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,11 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,8 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mysmartconnect.app.coach.CoachTone
+import com.mysmartconnect.app.coach.RideCoach
 import com.mysmartconnect.app.data.TripDetail
+import com.mysmartconnect.app.trips.domain.GpxExporter
+import com.mysmartconnect.app.trips.domain.GpxPoint
 import com.mysmartconnect.app.trips.domain.TripFormat
 import com.mysmartconnect.app.trips.model.ChartPanelData
 import com.mysmartconnect.app.trips.model.DistanceBasis
@@ -44,7 +53,9 @@ import com.mysmartconnect.app.ui.components.Hairline
 import com.mysmartconnect.app.ui.components.InstrumentCard
 import com.mysmartconnect.app.ui.components.MetricRow
 import com.mysmartconnect.app.ui.components.Overline
+import com.mysmartconnect.app.ui.components.RideButton
 import com.mysmartconnect.app.ui.components.RideOutlinedButton
+import com.mysmartconnect.app.ui.components.RideTonalButton
 import com.mysmartconnect.app.ui.components.SectionHeader
 import com.mysmartconnect.app.ui.components.StatusPill
 import com.mysmartconnect.app.ui.theme.RideTheme
@@ -56,6 +67,9 @@ fun TripDetailScreen(
     state: TripDetailUiState,
     onBack: () -> Unit,
     onDelete: () -> Unit,
+    onCopyCoach: (String) -> Unit,
+    onShareCoach: (String) -> Unit,
+    onExportGpx: (TripDetail) -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -115,6 +129,9 @@ fun TripDetailScreen(
                 detail = state.detail,
                 onBack = onBack,
                 onRequestDelete = { confirmDelete = true },
+                onCopyCoach = onCopyCoach,
+                onShareCoach = onShareCoach,
+                onExportGpx = onExportGpx,
             )
         }
     }
@@ -153,6 +170,9 @@ private fun TripDetailContent(
     detail: TripDetail,
     onBack: () -> Unit,
     onRequestDelete: () -> Unit,
+    onCopyCoach: (String) -> Unit,
+    onShareCoach: (String) -> Unit,
+    onExportGpx: (TripDetail) -> Unit,
 ) {
     val s = detail.summary
     val chartGroups: List<List<ChartPanelData>> = remember(detail.panels) {
@@ -170,6 +190,21 @@ private fun TripDetailContent(
 
         item(key = "hero") {
             TripHeroCard(detail)
+        }
+
+        item(key = "ride_coach") {
+            RideCoachCard(
+                detail = detail,
+                onCopyCoach = onCopyCoach,
+                onShareCoach = onShareCoach,
+            )
+        }
+
+        item(key = "gpx_export") {
+            GpxExportCard(
+                detail = detail,
+                onExportGpx = onExportGpx,
+            )
         }
 
         item(key = "notes") {
@@ -326,6 +361,237 @@ private fun TripDetailContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Delete this trip", color = RideTheme.colors.bad)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideCoachCard(
+    detail: TripDetail,
+    onCopyCoach: (String) -> Unit,
+    onShareCoach: (String) -> Unit,
+) {
+    val coachReport = remember(detail.trip, detail.summary) {
+        RideCoach.review(detail.trip, detail.summary)
+    }
+    val shareableCoach = remember(detail.trip, detail.summary, coachReport) {
+        RideCoach.shareText(detail.trip, detail.summary, coachReport)
+    }
+    val accentColor = when {
+        coachReport.score >= 85 -> RideTheme.colors.good
+        coachReport.score >= 70 -> MaterialTheme.colorScheme.primary
+        coachReport.score >= 55 -> RideTheme.colors.warn
+        else -> RideTheme.colors.bad
+    }
+
+    InstrumentCard(accent = accentColor) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Overline("Ride coach")
+            StatusPill(text = coachReport.grade, tint = accentColor)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "${coachReport.score}/100",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = accentColor,
+            )
+            Text(
+                text = coachReport.headline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (coachReport.lowConfidence) {
+            Spacer(modifier = Modifier.height(8.dp))
+            BulletNote(
+                text = "Limited data or quality flags — treat this score as a rough guide.",
+                tint = RideTheme.colors.warn,
+            )
+        }
+
+        coachReport.focus?.let { focus ->
+            Spacer(modifier = Modifier.height(10.dp))
+            val focusToneColor = when (focus.tone) {
+                CoachTone.GOOD -> RideTheme.colors.good
+                CoachTone.INFO -> MaterialTheme.colorScheme.secondary
+                CoachTone.WARN -> RideTheme.colors.warn
+                CoachTone.ALERT -> RideTheme.colors.bad
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = focusToneColor.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, focusToneColor.copy(alpha = 0.35f)),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Focus: ${focus.title}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = focusToneColor,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = focus.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        if (coachReport.insights.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                coachReport.insights.forEach { insight ->
+                    val toneColor = when (insight.tone) {
+                        CoachTone.GOOD -> RideTheme.colors.good
+                        CoachTone.INFO -> MaterialTheme.colorScheme.secondary
+                        CoachTone.WARN -> RideTheme.colors.warn
+                        CoachTone.ALERT -> RideTheme.colors.bad
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 5.dp)
+                                .size(8.dp)
+                                .background(toneColor, CircleShape),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = insight.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = insight.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (coachReport.disclaimers.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Hairline()
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                coachReport.disclaimers.forEach { disclaimer ->
+                    Text(
+                        text = disclaimer,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RideTonalButton(
+                onClick = { onCopyCoach(shareableCoach) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Copy review")
+            }
+            RideOutlinedButton(
+                onClick = { onShareCoach(shareableCoach) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Share review")
+            }
+        }
+    }
+}
+
+@Composable
+private fun GpxExportCard(
+    detail: TripDetail,
+    onExportGpx: (TripDetail) -> Unit,
+) {
+    val gpxPoints = remember(detail.trackPoints) {
+        detail.trackPoints.map { p ->
+            GpxPoint(
+                wallMs = p.wallMs,
+                lat = p.lat,
+                lon = p.lon,
+                accuracyM = p.accuracyM,
+                altitudeM = p.altitudeM,
+                speedKph = p.speedKph,
+            )
+        }
+    }
+    val canExportGpx = remember(gpxPoints) {
+        GpxExporter.hasExportableTrack(gpxPoints)
+    }
+
+    InstrumentCard {
+        Overline("GPX route")
+        Spacer(modifier = Modifier.height(6.dp))
+        if (canExportGpx) {
+            Text(
+                text = "${gpxPoints.size} GPS points recorded",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Offline GPX 1.1 track ready to share or save.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            RideButton(
+                onClick = { onExportGpx(detail) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Export GPX")
+            }
+        } else {
+            Text(
+                text = "No GPS track for this trip",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Enable Save GPS route in Care or Setup to record offline tracks on future rides.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            RideOutlinedButton(
+                onClick = {},
+                enabled = false,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Export GPX unavailable")
             }
         }
     }

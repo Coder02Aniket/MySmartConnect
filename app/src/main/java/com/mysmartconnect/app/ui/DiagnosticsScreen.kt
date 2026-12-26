@@ -118,7 +118,7 @@ fun DiagnosticsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 if (writableChars.isEmpty()) {
                     Text(
-                        text = "Connect to the Ronin cluster to select a writable characteristic.",
+                        text = "Connect to the bike cluster to select a writable characteristic.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -193,7 +193,7 @@ fun DiagnosticsScreen(
         if (state.frames.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    text = "No frames captured yet. Connect to the Ronin and interact with the cluster — every notification will appear here.",
+                    text = "No frames captured yet. Connect to the bike and interact with the cluster — every notification will appear here.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
