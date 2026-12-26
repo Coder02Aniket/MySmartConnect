@@ -80,7 +80,7 @@ fun TimelineChartCard(
 
     InstrumentCard(
         modifier = modifier,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -127,7 +127,7 @@ fun TimelineChartCard(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(156.dp)
+                .height(168.dp)
                 .semantics { contentDescription = description },
         ) {
             val left = 40.dp.toPx()

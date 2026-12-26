@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,8 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mysmartconnect.app.data.TripDetail
 import com.mysmartconnect.app.trips.domain.TripFormat
@@ -45,6 +44,8 @@ import com.mysmartconnect.app.ui.components.Hairline
 import com.mysmartconnect.app.ui.components.InstrumentCard
 import com.mysmartconnect.app.ui.components.MetricRow
 import com.mysmartconnect.app.ui.components.Overline
+import com.mysmartconnect.app.ui.components.RideOutlinedButton
+import com.mysmartconnect.app.ui.components.SectionHeader
 import com.mysmartconnect.app.ui.components.StatusPill
 import com.mysmartconnect.app.ui.theme.RideTheme
 import java.util.Locale
@@ -129,17 +130,17 @@ private fun DetailTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(
+        RideOutlinedButton(
             onClick = onBack,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text("‹ Back")
         }
         Spacer(modifier = Modifier.weight(1f))
         if (onDelete != null) {
-            OutlinedButton(
+            RideOutlinedButton(
                 onClick = onDelete,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text("Delete", color = RideTheme.colors.bad)
             }
@@ -153,65 +154,22 @@ private fun TripDetailContent(
     onBack: () -> Unit,
     onRequestDelete: () -> Unit,
 ) {
-    val trip = detail.trip
     val s = detail.summary
-    val offset = trip.startUtcOffsetMin
     val chartGroups: List<List<ChartPanelData>> = remember(detail.panels) {
         detail.panels.groupBy { it.key }.values.toList()
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "top") {
             DetailTopBar(onBack = onBack, onDelete = onRequestDelete)
         }
 
         item(key = "hero") {
-            InstrumentCard(accent = MaterialTheme.colorScheme.primary) {
-                Overline(
-                    "${TripFormat.formatDate(trip.startedAtMs, offset)} · ${
-                        TripFormat.formatTimeOfDay(trip.startedAtMs, offset)
-                    }",
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = TripFormat.formatDistancePrecise(s.distanceKm),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "${TripFormat.formatDuration(s.durationMs)} · ${TripFormat.formatSpeed(s.avgOverallKph ?: 0.0)} overall avg",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    StatusPill(text = distanceBasisLabel(s.distanceBasis), tint = MaterialTheme.colorScheme.secondary)
-                    trip.endReason?.let { reason ->
-                        StatusPill(text = endReasonLabel(reason), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Hairline()
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        MetricRow("Started", TripFormat.formatTimeOfDay(trip.startedAtMs, offset))
-                        MetricRow("Ended", trip.endedAtMs?.let { TripFormat.formatTimeOfDay(it, offset) } ?: "—")
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        MetricRow("Samples", "${s.sampleCount}")
-                        MetricRow("Coverage", "${(s.coverage * 100f).roundToInt()}%")
-                    }
-                }
-            }
+            TripHeroCard(detail)
         }
 
         item(key = "notes") {
@@ -330,7 +288,9 @@ private fun TripDetailContent(
             SectionHeader("Gear usage", "Time in each gear while known")
             InstrumentCard {
                 GearBars(s.gear)
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                Hairline()
+                Spacer(modifier = Modifier.height(8.dp))
                 MetricRow("Neutral share", "${s.gear.neutralPercent.roundToInt()}%")
             }
         }
@@ -361,7 +321,7 @@ private fun TripDetailContent(
 
         item(key = "delete_bottom") {
             Spacer(modifier = Modifier.height(4.dp))
-            OutlinedButton(
+            RideOutlinedButton(
                 onClick = onRequestDelete,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -372,20 +332,90 @@ private fun TripDetailContent(
 }
 
 @Composable
-private fun SectionHeader(title: String, subtitle: String?) {
-    Column(modifier = Modifier.padding(top = 4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun TripHeroCard(detail: TripDetail) {
+    val trip = detail.trip
+    val s = detail.summary
+    val offset = trip.startUtcOffsetMin
+    val colors = RideTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(Brush.linearGradient(listOf(colors.heroStart, colors.heroEnd)))
+            .padding(20.dp),
+    ) {
+        Column {
+            Overline(
+                text = "${TripFormat.formatDate(trip.startedAtMs, offset)} · ${
+                    TripFormat.formatTimeOfDay(trip.startedAtMs, offset)
+                }",
+                color = colors.heroMuted,
             )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = TripFormat.formatDistancePrecise(s.distanceKm),
+                style = MaterialTheme.typography.displaySmall,
+                color = colors.heroContent,
+            )
+            Text(
+                text = "${TripFormat.formatDuration(s.durationMs)} · ${TripFormat.formatSpeed(s.avgOverallKph ?: 0.0)} overall avg",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.heroMuted,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatusPill(text = distanceBasisLabel(s.distanceBasis), tint = colors.heroContent)
+                trip.endReason?.let { reason ->
+                    StatusPill(text = endReasonLabel(reason), tint = colors.heroMuted)
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.heroContent.copy(alpha = 0.22f)),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    HeroMetricRow("Started", TripFormat.formatTimeOfDay(trip.startedAtMs, offset))
+                    HeroMetricRow("Ended", trip.endedAtMs?.let { TripFormat.formatTimeOfDay(it, offset) } ?: "—")
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    HeroMetricRow("Samples", "${s.sampleCount}")
+                    HeroMetricRow("Coverage", "${(s.coverage * 100f).roundToInt()}%")
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun HeroMetricRow(label: String, value: String) {
+    val colors = RideTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.heroMuted,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.heroContent,
+        )
     }
 }
 
@@ -434,7 +464,7 @@ private fun GearBars(usage: GearUsage) {
 @Composable
 private fun HistogramBars(bins: List<HistogramBin>, accent: Color) {
     val grid = RideTheme.colors.chartGrid
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (bin in bins) {
             val fraction = (bin.percent / 100f).coerceIn(0f, 1f)
             Row(
@@ -450,15 +480,15 @@ private fun HistogramBars(bins: List<HistogramBin>, accent: Color) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(8.dp)
-                        .background(grid, RoundedCornerShape(4.dp)),
+                        .height(10.dp)
+                        .background(grid, RoundedCornerShape(5.dp)),
                 ) {
                     if (fraction > 0f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
-                                .height(8.dp)
-                                .background(accent, RoundedCornerShape(4.dp)),
+                                .height(10.dp)
+                                .background(accent, RoundedCornerShape(5.dp)),
                         )
                     }
                 }

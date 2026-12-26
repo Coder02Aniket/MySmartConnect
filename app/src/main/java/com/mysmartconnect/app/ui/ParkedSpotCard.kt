@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mysmartconnect.app.parking.ParkedSpot
 import com.mysmartconnect.app.parking.ParkingQuality
@@ -33,6 +30,8 @@ import com.mysmartconnect.app.trips.domain.TripFormat
 import com.mysmartconnect.app.ui.components.Hairline
 import com.mysmartconnect.app.ui.components.InstrumentCard
 import com.mysmartconnect.app.ui.components.Overline
+import com.mysmartconnect.app.ui.components.RideButton
+import com.mysmartconnect.app.ui.components.RideOutlinedButton
 import com.mysmartconnect.app.ui.components.StatusPill
 import com.mysmartconnect.app.ui.theme.RideTheme
 import kotlinx.coroutines.delay
@@ -133,42 +132,42 @@ fun ParkedSpotCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                RideButton(
                     onClick = { onOpenInMaps(latest) },
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     Text("Open in Maps", maxLines = 1)
                 }
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = onSaveSpot,
                     enabled = canSave,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     Text(if (manualSaveBusy) "Locating…" else "Save spot", maxLines = 1)
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = { onCopy(latest) },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
                     Text("Copy", maxLines = 1)
                 }
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = { onShare(latest) },
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
                     Text("Share", maxLines = 1)
                 }
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = onClear,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
@@ -196,19 +195,19 @@ fun ParkedSpotCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (parkingEnabled && !hasLocationPermission) {
-                    Button(
+                    RideButton(
                         onClick = onGrantLocation,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                     ) {
                         Text("Allow location", maxLines = 1)
                     }
                 }
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = onSaveSpot,
                     enabled = canSave,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     Text(if (manualSaveBusy) "Locating…" else "Save parked spot", maxLines = 1)
                 }
@@ -217,7 +216,7 @@ fun ParkedSpotCard(
 
         Spacer(modifier = Modifier.height(12.dp))
         Hairline()
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -307,35 +306,35 @@ fun ParkedHistoryCard(
         Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Button(
+            RideButton(
                 onClick = { onOpenInMaps(spot) },
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Text("Open", maxLines = 1)
+                Text("Open", style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
-            OutlinedButton(
+            RideOutlinedButton(
                 onClick = { onCopy(spot) },
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Text("Copy", maxLines = 1)
+                Text("Copy", style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
-            OutlinedButton(
+            RideOutlinedButton(
                 onClick = { onShare(spot) },
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Text("Share", maxLines = 1)
+                Text("Share", style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
-            OutlinedButton(
+            RideOutlinedButton(
                 onClick = { onDelete(spot) },
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Text("Delete", color = RideTheme.colors.bad, maxLines = 1)
+                Text("Delete", style = MaterialTheme.typography.labelMedium, color = RideTheme.colors.bad, maxLines = 1)
             }
         }
     }

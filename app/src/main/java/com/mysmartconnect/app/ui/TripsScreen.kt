@@ -1,6 +1,7 @@
 package com.mysmartconnect.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,14 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,27 +32,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mysmartconnect.app.ble.ConnectionState
 import com.mysmartconnect.app.parking.ParkedSpot
 import com.mysmartconnect.app.trips.domain.TripFormat
 import com.mysmartconnect.app.trips.model.QualityFlag
 import com.mysmartconnect.app.trips.model.RecorderSnapshot
 import com.mysmartconnect.app.trips.model.TripListItem
+import com.mysmartconnect.app.ui.components.ConnectionStatusPill
 import com.mysmartconnect.app.ui.components.EmptyState
 import com.mysmartconnect.app.ui.components.Hairline
 import com.mysmartconnect.app.ui.components.InstrumentCard
 import com.mysmartconnect.app.ui.components.Overline
+import com.mysmartconnect.app.ui.components.RideButton
+import com.mysmartconnect.app.ui.components.RideOutlinedButton
+import com.mysmartconnect.app.ui.components.RideRing
+import com.mysmartconnect.app.ui.components.ScreenHeader
+import com.mysmartconnect.app.ui.components.StatTile
 import com.mysmartconnect.app.ui.components.StatusPill
 import com.mysmartconnect.app.ui.theme.RideTheme
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripsScreen(
     viewModel: TripsViewModel,
     selectedTripId: Long?,
+    connectionState: ConnectionState,
     hasLocationPermission: Boolean,
     onOpenTrip: (Long) -> Unit,
     onCloseTrip: () -> Unit,
@@ -91,13 +97,20 @@ fun TripsScreen(
     val manualSaveBusy by viewModel.manualSaveBusy.collectAsState()
 
     var parkedSelected by rememberSaveable { mutableStateOf(false) }
-    val latestParked = parked.firstOrNull { it.isLatest }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "header") {
+            ScreenHeader(
+                title = "Trips",
+                subtitle = "Your rides, stored on this phone",
+                trailing = { ConnectionStatusPill(connectionState) },
+            )
+        }
+
         item(key = "recorder") {
             RecorderBanner(recorder)
         }
@@ -108,15 +121,15 @@ fun TripsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                SegmentPill(
+                    label = "Rides",
                     selected = !parkedSelected,
                     onClick = { parkedSelected = false },
-                    label = { Text("Rides") },
                 )
-                FilterChip(
+                SegmentPill(
+                    label = "Parked",
                     selected = parkedSelected,
                     onClick = { parkedSelected = true },
-                    label = { Text("Parked") },
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
@@ -141,13 +154,16 @@ fun TripsScreen(
                     )
                 }
             } else {
+                item(key = "summary") {
+                    TripsSummaryCard(trips)
+                }
                 items(trips, key = { it.id }) { trip ->
                     TripListCard(trip = trip, onClick = { onOpenTrip(trip.id) })
                 }
             }
         } else {
             item(key = "parked_actions") {
-                InstrumentCard(contentPadding = PaddingValues(14.dp)) {
+                InstrumentCard(contentPadding = PaddingValues(16.dp)) {
                     Overline("Parked spots")
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -161,19 +177,19 @@ fun TripsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (parkingEnabled && !hasLocationPermission) {
-                            Button(
+                            RideButton(
                                 onClick = onGrantLocation,
                                 modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             ) {
                                 Text("Allow location", maxLines = 1)
                             }
                         }
-                        OutlinedButton(
+                        RideOutlinedButton(
                             onClick = onSaveSpot,
                             enabled = parkingEnabled && hasLocationPermission && !manualSaveBusy,
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         ) {
                             Text(if (manualSaveBusy) "Locating…" else "Save current spot", maxLines = 1)
                         }
@@ -212,6 +228,78 @@ fun TripsScreen(
 }
 
 @Composable
+private fun SegmentPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primary else RideTheme.colors.panelContainer,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = BorderStroke(1.dp, if (selected) Color.Transparent else RideTheme.colors.panelBorder),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
+private fun TripsSummaryCard(trips: List<TripListItem>) {
+    val totalDistanceKm = trips.sumOf { it.distanceKm ?: 0.0 }
+    val totalDurationMs = trips.sumOf { it.durationMs ?: 0L }
+    val cleanCount = trips.count { it.qualityFlags == 0 }
+    val ringProgress = if (trips.isEmpty()) 0f else cleanCount.toFloat() / trips.size.toFloat()
+
+    InstrumentCard(contentPadding = PaddingValues(18.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RideRing(
+                progress = ringProgress,
+                modifier = Modifier.size(176.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = trips.size.toString(),
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Rides",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StatTile(
+                    label = "Distance",
+                    value = TripFormat.formatDistance(totalDistanceKm),
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    label = "Ride time",
+                    value = TripFormat.formatDurationCompact(totalDurationMs),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun RecorderBanner(recorder: RecorderSnapshot) {
     val active = recorder.activeTripId != null
     val tint = when {
@@ -221,7 +309,7 @@ private fun RecorderBanner(recorder: RecorderSnapshot) {
     }
     InstrumentCard(
         accent = if (active) MaterialTheme.colorScheme.primary else null,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -288,32 +376,22 @@ private fun TripListCard(trip: TripListItem, onClick: () -> Unit) {
     val duration = TripFormat.formatDuration(trip.durationMs ?: 0L)
     val flags = QualityFlag.describe(trip.qualityFlags)
     InstrumentCard(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Overline(
-                    "${TripFormat.formatDate(trip.startedAtMs, offset)} · ${TripFormat.formatTimeOfDay(trip.startedAtMs, offset)}",
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = distance,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = duration,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
-                    )
-                }
                 Text(
-                    text = "Avg ${trip.avgSpeedKph?.let { TripFormat.formatSpeed(it) } ?: "—"} · Max ${
+                    text = "${TripFormat.formatDate(trip.startedAtMs, offset)} · ${TripFormat.formatTimeOfDay(trip.startedAtMs, offset)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "$duration · Avg ${trip.avgSpeedKph?.let { TripFormat.formatSpeed(it) } ?: "—"} · Max ${
                         trip.maxSpeedKph?.let { "$it km/h" } ?: "—"
                     }",
                     style = MaterialTheme.typography.bodySmall,
@@ -321,11 +399,12 @@ private fun TripListCard(trip: TripListItem, onClick: () -> Unit) {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "›",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
+                text = distance,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
             )
         }
         if (flags.isNotEmpty()) {

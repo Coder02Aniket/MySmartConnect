@@ -1,6 +1,8 @@
 package com.mysmartconnect.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,9 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import com.mysmartconnect.app.ble.BleUiState
 import com.mysmartconnect.app.ble.ConnectionState
@@ -31,10 +34,17 @@ import com.mysmartconnect.app.parking.ParkedSpot
 import com.mysmartconnect.app.parking.ParkingTrackerSnapshot
 import com.mysmartconnect.app.trips.domain.TripFormat
 import com.mysmartconnect.app.trips.model.RecorderSnapshot
+import com.mysmartconnect.app.ui.components.BikeIllustration
+import com.mysmartconnect.app.ui.components.ConnectionStatusPill
 import com.mysmartconnect.app.ui.components.Hairline
 import com.mysmartconnect.app.ui.components.InstrumentCard
 import com.mysmartconnect.app.ui.components.Overline
-import com.mysmartconnect.app.ui.components.StatBlock
+import com.mysmartconnect.app.ui.components.RideButton
+import com.mysmartconnect.app.ui.components.RideOutlinedButton
+import com.mysmartconnect.app.ui.components.RideTonalButton
+import com.mysmartconnect.app.ui.components.ScreenHeader
+import com.mysmartconnect.app.ui.components.SectionHeader
+import com.mysmartconnect.app.ui.components.StatTile
 import com.mysmartconnect.app.ui.components.StatusPill
 import com.mysmartconnect.app.ui.theme.RideTheme
 import com.mysmartconnect.protocol.RoninManeuver
@@ -74,30 +84,46 @@ fun HomeScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "header") {
+            ScreenHeader(
+                title = "Hi, ${riderName.ifBlank { "Rider" }}",
+                subtitle = "My Ronin · ${connectionLabel(state.connectionState)}",
+                trailing = { ConnectionStatusPill(state.connectionState) },
+            )
+        }
+
         if (recorder.activeTripId != null) {
             item(key = "recorder_banner") {
                 LiveRecordingBanner(recorder)
             }
         }
 
+        item(key = "hero") {
+            BikeHeroCard(state = state)
+        }
+
         item(key = "status") {
-            StatusCard(
+            LinkStatusCard(
                 state = state,
                 hasPermissions = hasPermissions,
                 onRequestPermissions = onRequestPermissions,
                 onOpenBluetoothSettings = onOpenBluetoothSettings,
+                onDisconnect = onDisconnect,
             )
         }
 
         if (state.connectionState == ConnectionState.Connected) {
-            item(key = "connected") {
-                ConnectedCard(state = state, onDisconnect = onDisconnect)
+            item(key = "telemetry_header") {
+                SectionHeader("Live telemetry", "Streaming from the Ronin cluster")
             }
-            item(key = "telemetry") {
-                TelemetryCard(
+            item(key = "telemetry_tiles") {
+                TelemetryTiles(state.telemetry)
+            }
+            item(key = "telemetry_detail") {
+                TelemetryDetailCard(
                     telemetry = state.telemetry,
                     notificationsReady = state.notificationsEnabled,
                 )
@@ -147,40 +173,123 @@ fun HomeScreen(
                     onClear = onClearParked,
                 )
             }
-        }
 
-        if (hasPermissions && state.connectionState != ConnectionState.Connected) {
-            item(key = "scan") {
-                ScanControls(
-                    state = state,
-                    lastBikeMac = lastBikeMac,
-                    onStartScan = onStartScan,
-                    onStopScan = onStopScan,
-                    onConnect = onConnect,
+            if (hasPermissions) {
+                item(key = "scan") {
+                    ScanControls(
+                        state = state,
+                        lastBikeMac = lastBikeMac,
+                        onStartScan = onStartScan,
+                        onStopScan = onStopScan,
+                        onConnect = onConnect,
+                    )
+                }
+
+                if (state.devices.isNotEmpty()) {
+                    item(key = "devices_header") {
+                        Overline("Nearby BLE devices (${state.devices.size})")
+                    }
+                    items(state.devices, key = { it.address }) { device ->
+                        DeviceRow(
+                            device = device,
+                            connected = state.connectionState == ConnectionState.Connected &&
+                                state.connectedAddress == device.address,
+                            busy = state.connectionState == ConnectionState.Connecting,
+                            onConnect = { onConnect(device.address) },
+                        )
+                    }
+                } else if (!state.scanning) {
+                    item(key = "devices_empty") {
+                        Text(
+                            text = "No devices yet. Tap Scan, turn on the Ronin ignition, and select the TVS cluster.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun connectionLabel(state: ConnectionState): String = when (state) {
+    ConnectionState.Connected -> "Connected"
+    ConnectionState.Connecting -> "Connecting…"
+    ConnectionState.Disconnected -> "Offline"
+}
+
+@Composable
+private fun BikeHeroCard(state: BleUiState) {
+    val colors = RideTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(Brush.linearGradient(listOf(colors.heroStart, colors.heroEnd)))
+            .padding(20.dp),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Overline("2026 TVS RONIN MID · U368", color = colors.heroMuted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = connectionLabel(state.connectionState),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.heroContent,
+                    )
+                }
+                StatusPill(
+                    text = when {
+                        state.connectionState == ConnectionState.Connected && state.notificationsEnabled -> "Live"
+                        state.connectionState == ConnectionState.Connected -> "Syncing"
+                        state.connectionState == ConnectionState.Connecting -> "Linking"
+                        else -> "Standby"
+                    },
+                    tint = colors.heroContent,
                 )
             }
 
-            if (state.devices.isNotEmpty()) {
-                item(key = "devices_header") {
-                    Overline("Nearby BLE devices (${state.devices.size})")
-                }
-                items(state.devices, key = { it.address }) { device ->
-                    DeviceRow(
-                        device = device,
-                        connected = state.connectionState == ConnectionState.Connected &&
-                            state.connectedAddress == device.address,
-                        busy = state.connectionState == ConnectionState.Connecting,
-                        onConnect = { onConnect(device.address) },
-                    )
-                }
-            } else if (!state.scanning) {
-                item(key = "devices_empty") {
+            BikeIllustration(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(128.dp)
+                    .padding(vertical = 8.dp),
+                strokeColor = colors.heroContent,
+                accentColor = MaterialTheme.colorScheme.primary,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No devices yet. Tap Scan, turn on the Ronin ignition, and select the TVS cluster.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = state.statusMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.heroContent,
                     )
+                    if (state.connectionState == ConnectionState.Connected) {
+                        Text(
+                            text = "${state.connectedName ?: "TVS Cluster"} · ${state.connectedAddress ?: "—"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.heroMuted,
+                        )
+                    }
                 }
+                Text(
+                    text = when {
+                        state.connectionState == ConnectionState.Connected && state.notificationsEnabled -> "Live"
+                        state.connectionState == ConnectionState.Connected -> "Waiting for data"
+                        state.connectionState == ConnectionState.Connecting -> "Linking…"
+                        else -> "Not linked"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.heroMuted,
+                )
             }
         }
     }
@@ -190,7 +299,7 @@ fun HomeScreen(
 private fun LiveRecordingBanner(recorder: RecorderSnapshot) {
     InstrumentCard(
         accent = MaterialTheme.colorScheme.primary,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -220,18 +329,14 @@ private fun LiveRecordingBanner(recorder: RecorderSnapshot) {
 }
 
 @Composable
-private fun StatusCard(
+private fun LinkStatusCard(
     state: BleUiState,
     hasPermissions: Boolean,
     onRequestPermissions: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
+    onDisconnect: () -> Unit,
 ) {
-    val accent = when (state.connectionState) {
-        ConnectionState.Connected -> RideTheme.colors.good
-        ConnectionState.Connecting -> RideTheme.colors.warn
-        ConnectionState.Disconnected -> null
-    }
-    InstrumentCard(accent = accent) {
+    InstrumentCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -245,12 +350,34 @@ private fun StatusCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            when (state.connectionState) {
-                ConnectionState.Connected -> StatusPill("Connected", RideTheme.colors.good)
-                ConnectionState.Connecting -> StatusPill("Connecting", RideTheme.colors.warn)
-                ConnectionState.Disconnected -> StatusPill("Offline", MaterialTheme.colorScheme.onSurfaceVariant)
+            ConnectionStatusPill(state.connectionState)
+        }
+
+        if (state.connectionState == ConnectionState.Connected) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "2026 TVS Ronin Mid (U368)",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "${state.connectedName ?: "TVS Cluster"} · ${state.connectedAddress ?: "—"} · ${
+                    state.characteristics.size
+                } chars · ${
+                    if (state.notificationsEnabled) "notify active" else "enabling notify…"
+                }",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            RideOutlinedButton(
+                onClick = onDisconnect,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Disconnect")
             }
         }
+
         if (!hasPermissions) {
             Spacer(modifier = Modifier.height(10.dp))
             Text(
@@ -258,8 +385,11 @@ private fun StatusCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = onRequestPermissions) {
+            Spacer(modifier = Modifier.height(10.dp))
+            RideButton(
+                onClick = onRequestPermissions,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text("Grant Bluetooth permissions")
             }
         } else if (!state.bluetoothEnabled) {
@@ -269,19 +399,110 @@ private fun StatusCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = RideTheme.colors.bad,
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(onClick = onOpenBluetoothSettings) {
+            Spacer(modifier = Modifier.height(10.dp))
+            RideOutlinedButton(
+                onClick = onOpenBluetoothSettings,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text("Open Bluetooth settings")
             }
         }
-        if (state.connectionState == ConnectionState.Connected) {
-            Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun TelemetryTiles(telemetry: RoninTelemetry) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatTile(
+                label = "Speed",
+                value = telemetry.speedKph?.toString() ?: "—",
+                unit = "km/h",
+                modifier = Modifier.weight(1f),
+                valueTint = MaterialTheme.colorScheme.primary,
+            )
+            StatTile(
+                label = "RPM",
+                value = telemetry.rpm?.toString() ?: "—",
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatTile(
+                label = "Gear",
+                value = telemetry.gearLabel ?: "—",
+                modifier = Modifier.weight(1f),
+                valueTint = MaterialTheme.colorScheme.secondary,
+            )
+            StatTile(
+                label = "Range",
+                value = telemetry.distanceToEmptyKm?.toString() ?: "—",
+                unit = "km",
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryDetailCard(telemetry: RoninTelemetry, notificationsReady: Boolean) {
+    InstrumentCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Overline("Live telemetry", modifier = Modifier.weight(1f))
+            if (!notificationsReady) {
+                Text(
+                    text = "Waiting for notifications…",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = RideTheme.colors.warn,
+                )
+            } else {
+                StatusPill("Live", RideTheme.colors.good)
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TelemetryValue("Odometer", telemetry.odometerKm?.let { fmt1(it) + " km" } ?: "—", Modifier.weight(1f))
+            TelemetryValue("Fuel gauge", telemetry.fuelRaw?.toString() ?: "—", Modifier.weight(1f))
+            TelemetryValue("Battery", telemetry.batteryVoltage?.let { fmt1(it) + " V" } ?: "—", Modifier.weight(1f))
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TelemetryValue("Engine", telemetry.engineTempC?.let { "$it °C" } ?: "—", Modifier.weight(1f))
+            TelemetryValue("Intake", telemetry.intakeTempC?.let { "$it °C" } ?: "—", Modifier.weight(1f))
+            TelemetryValue("Trip A", telemetry.tripAKm?.let { fmt1(it) + " km" } ?: "—", Modifier.weight(1f))
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TelemetryValue("Trip B", telemetry.tripBKm?.let { fmt1(it) + " km" } ?: "—", Modifier.weight(1f))
+            TelemetryValue("Cluster avg", telemetry.avgMileageKmpl?.let { "$it km/L" } ?: "—", Modifier.weight(1f))
+            TelemetryValue("Top speed", telemetry.topSpeedKph?.let { "$it km/h" } ?: "—", Modifier.weight(1f))
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TelemetryValue("Backlight", telemetry.brightnessPercent?.let { "$it%" } ?: "—", Modifier.weight(1f))
+            TelemetryValue("Mode", telemetry.rideModeCode?.let { "Mode $it" } ?: "—", Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        if (telemetry.firmwareVersion != null || telemetry.modelCode != null) {
+            Spacer(modifier = Modifier.height(10.dp))
             Hairline()
             Spacer(modifier = Modifier.height(8.dp))
+            val fw = telemetry.firmwareVersion?.toString() ?: "—"
+            val model = telemetry.modelCode?.let { "0x" + it.toString(16).uppercase(Locale.US) } ?: "—"
             Text(
-                text = "Bike: ${state.connectedName ?: "TVS Ronin"} (${state.connectedAddress ?: "—"})",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
+                text = "Cluster FW v$fw · Model $model",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -301,30 +522,30 @@ private fun ScanControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.scanning) {
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = onStopScan,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Stop scan")
+                    Text("Stop scan", maxLines = 1)
                 }
             } else {
-                Button(
+                RideButton(
                     onClick = onStartScan,
                     modifier = Modifier.weight(1f),
                     enabled = state.connectionState != ConnectionState.Connecting,
                 ) {
-                    Text("Scan for Ronin / TVS")
+                    Text("Scan for Ronin / TVS", maxLines = 1)
                 }
             }
             if (lastBikeMac != null &&
                 state.connectionState == ConnectionState.Disconnected &&
                 !state.scanning
             ) {
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = { onConnect(lastBikeMac) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Reconnect last")
+                    Text("Reconnect last", maxLines = 1)
                 }
             }
         }
@@ -343,7 +564,7 @@ private fun DeviceRow(
     busy: Boolean,
     onConnect: () -> Unit,
 ) {
-    InstrumentCard(contentPadding = PaddingValues(12.dp)) {
+    InstrumentCard(contentPadding = PaddingValues(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -361,130 +582,13 @@ private fun DeviceRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(onClick = onConnect, enabled = !connected && !busy) {
-                Text(if (connected) "Connected" else "Connect")
+            RideTonalButton(
+                onClick = onConnect,
+                enabled = !connected && !busy,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(if (connected) "Connected" else "Connect", maxLines = 1)
             }
-        }
-    }
-}
-
-@Composable
-private fun ConnectedCard(state: BleUiState, onDisconnect: () -> Unit) {
-    InstrumentCard(accent = RideTheme.colors.good) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Overline("Bike")
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "2026 TVS Ronin Mid (U368)",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "${state.connectedName ?: "TVS Cluster"} · ${state.connectedAddress ?: "—"} · ${
-                        state.characteristics.size
-                    } chars · ${
-                        if (state.notificationsEnabled) "notify active" else "enabling notify…"
-                    }",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedButton(onClick = onDisconnect) {
-                Text("Disconnect")
-            }
-        }
-    }
-}
-
-@Composable
-private fun TelemetryCard(telemetry: RoninTelemetry, notificationsReady: Boolean) {
-    InstrumentCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Overline("Live telemetry", modifier = Modifier.weight(1f))
-            if (!notificationsReady) {
-                Text(
-                    text = "Waiting for notifications…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = RideTheme.colors.warn,
-                )
-            } else {
-                StatusPill("Live", RideTheme.colors.good)
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StatBlock(
-                label = "Speed",
-                value = telemetry.speedKph?.toString() ?: "—",
-                unit = "km/h",
-                modifier = Modifier.weight(1.2f),
-                valueStyle = MaterialTheme.typography.displaySmall,
-                valueTint = MaterialTheme.colorScheme.primary,
-            )
-            StatBlock(
-                label = "RPM",
-                value = telemetry.rpm?.toString() ?: "—",
-                modifier = Modifier.weight(1f),
-                valueStyle = MaterialTheme.typography.headlineMedium,
-            )
-            StatBlock(
-                label = "Gear",
-                value = telemetry.gearLabel ?: "—",
-                modifier = Modifier.weight(0.7f),
-                valueStyle = MaterialTheme.typography.headlineMedium,
-                valueTint = MaterialTheme.colorScheme.secondary,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Hairline()
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TelemetryValue("Odometer", telemetry.odometerKm?.let { fmt1(it) + " km" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Range", telemetry.distanceToEmptyKm?.let { "$it km" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Fuel gauge", telemetry.fuelRaw?.toString() ?: "—", Modifier.weight(1f))
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TelemetryValue("Battery", telemetry.batteryVoltage?.let { fmt1(it) + " V" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Engine", telemetry.engineTempC?.let { "$it °C" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Intake", telemetry.intakeTempC?.let { "$it °C" } ?: "—", Modifier.weight(1f))
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TelemetryValue("Trip A", telemetry.tripAKm?.let { fmt1(it) + " km" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Trip B", telemetry.tripBKm?.let { fmt1(it) + " km" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Cluster avg", telemetry.avgMileageKmpl?.let { "$it km/L" } ?: "—", Modifier.weight(1f))
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TelemetryValue("Top speed", telemetry.topSpeedKph?.let { "$it km/h" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Backlight", telemetry.brightnessPercent?.let { "$it%" } ?: "—", Modifier.weight(1f))
-            TelemetryValue("Mode", telemetry.rideModeCode?.let { "Mode $it" } ?: "—", Modifier.weight(1f))
-        }
-        if (telemetry.firmwareVersion != null || telemetry.modelCode != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            val fw = telemetry.firmwareVersion?.toString() ?: "—"
-            val model = telemetry.modelCode?.let { "0x" + it.toString(16).uppercase(Locale.US) } ?: "—"
-            Text(
-                text = "Cluster FW v$fw · Model $model",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -508,39 +612,51 @@ private fun ClusterControlsCard(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = "Hardware-verified LCD controls",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = "LCD Backlight${currentBrightness?.let { " · now $it%" } ?: ""}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(2, 4, 6, 8, 10).forEach { level ->
-                OutlinedButton(
-                    onClick = { onSetBrightness(level) },
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                ) {
-                    Text("${level * 10}%", style = MaterialTheme.typography.labelMedium)
+                val selected = currentBrightness == level * 10
+                if (selected) {
+                    RideButton(
+                        onClick = { onSetBrightness(level) },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+                    ) {
+                        Text("${level * 10}%", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                } else {
+                    RideOutlinedButton(
+                        onClick = { onSetBrightness(level) },
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+                    ) {
+                        Text("${level * 10}%", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = "Test Turn-by-Turn on LCD (5A 4E + 5B 4F)",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            RideTonalButton(
                 onClick = { onSendTestNav(RoninManeuver.TURN_LEFT) },
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -548,7 +664,7 @@ private fun ClusterControlsCard(
             ) {
                 Text("Left", maxLines = 1)
             }
-            Button(
+            RideTonalButton(
                 onClick = { onSendTestNav(RoninManeuver.TURN_RIGHT) },
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -556,7 +672,7 @@ private fun ClusterControlsCard(
             ) {
                 Text("Right", maxLines = 1)
             }
-            Button(
+            RideTonalButton(
                 onClick = { onSendTestNav(RoninManeuver.GO_STRAIGHT) },
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -566,7 +682,7 @@ private fun ClusterControlsCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -577,18 +693,20 @@ private fun ClusterControlsCard(
                 onValueChange = { bannerText = it.take(17) },
                 label = { Text("LCD banner (max 17)") },
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.weight(1f),
             )
-            Button(
+            RideButton(
                 onClick = { onSendBanner(bannerText) },
                 enabled = enabled && bannerText.isNotBlank(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text("Send")
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedButton(
+        Spacer(modifier = Modifier.height(10.dp))
+        RideOutlinedButton(
             onClick = { onSendTestCall("Home") },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
@@ -596,7 +714,7 @@ private fun ClusterControlsCard(
             Text("Test Call Alert")
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -607,11 +725,13 @@ private fun ClusterControlsCard(
                 onValueChange = { riderInput = it.take(17) },
                 label = { Text("Rider name (sent on connect)") },
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(
+            RideOutlinedButton(
                 onClick = { onUpdateRiderName(riderInput) },
                 enabled = riderInput.isNotBlank(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text("Save")
             }
@@ -626,11 +746,13 @@ private fun TelemetryValue(label: String, value: String, modifier: Modifier = Mo
             text = label.uppercase(Locale.US),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
     }
 }

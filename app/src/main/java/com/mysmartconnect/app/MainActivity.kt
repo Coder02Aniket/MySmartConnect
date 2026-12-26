@@ -12,19 +12,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +42,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,9 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mysmartconnect.app.ble.BlePermissions
-import com.mysmartconnect.app.ble.BleUiState
 import com.mysmartconnect.app.ble.BleViewModel
-import com.mysmartconnect.app.ble.ConnectionState
 import com.mysmartconnect.app.nav.LiveNavBridge
 import com.mysmartconnect.app.nav.NotificationAccess
 import com.mysmartconnect.app.parking.ManualSaveResult
@@ -63,7 +70,6 @@ import com.mysmartconnect.app.ui.TripsScreen
 import com.mysmartconnect.app.ui.TripsViewModel
 import com.mysmartconnect.app.ui.parkedSpotClipboardText
 import com.mysmartconnect.app.ui.parkedSpotShareText
-import com.mysmartconnect.app.ui.theme.BarlowCondensedFamily
 import com.mysmartconnect.app.ui.theme.MySmartConnectTheme
 import com.mysmartconnect.app.ui.theme.RideTheme
 import kotlinx.coroutines.launch
@@ -83,12 +89,11 @@ class MainActivity : ComponentActivity() {
 private enum class MainTab(val label: String) {
     Home("Home"),
     Trips("Trips"),
-    Navigation("Maps Nav"),
-    Diagnostics("Hex Log"),
+    Navigation("Nav"),
+    Diagnostics("Hex"),
     Setup("Setup"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppRoot(
     bleViewModel: BleViewModel = viewModel(),
@@ -103,7 +108,6 @@ private fun AppRoot(
     val riderName by bleViewModel.riderName.collectAsState()
     val navState by LiveNavBridge.state.collectAsState()
 
-    val trips by tripsViewModel.trips.collectAsState()
     val parkedSpots by tripsViewModel.parkedSpots.collectAsState()
     val recorder by tripsViewModel.recorder.collectAsState()
     val parking by tripsViewModel.parking.collectAsState()
@@ -262,31 +266,13 @@ private fun AppRoot(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "MySmartConnect",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Text(
-                            text = "TVS RONIN · OFFLINE",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = BarlowCondensedFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.4.sp,
-                                fontSize = 10.sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        bottomBar = {
+            RideBottomBar(
+                selected = selectedTab,
+                onSelect = { tab ->
+                    selectedTabName = tab.name
+                    if (tab != MainTab.Trips) selectedTripId = null
                 },
-                actions = { ConnectionBadge(state) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
             )
         },
     ) { innerPadding ->
@@ -295,34 +281,6 @@ private fun AppRoot(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab.ordinal,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.primary,
-            ) {
-                MainTab.entries.forEach { item ->
-                    Tab(
-                        selected = selectedTab == item,
-                        onClick = {
-                            selectedTabName = item.name
-                            if (item != MainTab.Trips) selectedTripId = null
-                        },
-                        text = {
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = BarlowCondensedFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.3.sp,
-                                    fontSize = 14.sp,
-                                ),
-                                maxLines = 1,
-                            )
-                        },
-                    )
-                }
-            }
-
             when (selectedTab) {
                 MainTab.Home -> HomeScreen(
                     state = state,
@@ -365,6 +323,7 @@ private fun AppRoot(
                     TripsScreen(
                         viewModel = tripsViewModel,
                         selectedTripId = selectedTripId,
+                        connectionState = state.connectionState,
                         hasLocationPermission = hasFineLocation,
                         onOpenTrip = { selectedTripId = it },
                         onCloseTrip = { selectedTripId = null },
@@ -403,6 +362,7 @@ private fun AppRoot(
 
                 MainTab.Setup -> SetupScreen(
                     lastBikeMac = bleViewModel.lastBikeMac,
+                    connectionState = state.connectionState,
                     tripRecordingEnabled = tripRecordingEnabled,
                     parkingEnabled = parkingEnabled,
                     hasFineLocation = hasFineLocation,
@@ -429,6 +389,57 @@ private fun AppRoot(
     }
 }
 
+@Composable
+private fun RideBottomBar(
+    selected: MainTab,
+    onSelect: (MainTab) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(50),
+            color = RideTheme.colors.navContainer,
+            border = BorderStroke(1.dp, RideTheme.colors.panelBorder),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MainTab.entries.forEach { tab ->
+                    val isSelected = tab == selected
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isSelected) RideTheme.colors.navActive else Color.Transparent)
+                            .clickable { onSelect(tab) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            ),
+                            color = if (isSelected) RideTheme.colors.navActiveContent else RideTheme.colors.navInactive,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun openGoogleMaps(context: Context) {
     val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
     if (launch != null) {
@@ -440,19 +451,4 @@ private fun openGoogleMaps(context: Context) {
     } catch (_: Throwable) {
         context.startActivity(Intent(Settings.ACTION_SETTINGS))
     }
-}
-
-@Composable
-private fun ConnectionBadge(state: BleUiState) {
-    val (label, color) = when (state.connectionState) {
-        ConnectionState.Connected -> "Connected" to RideTheme.colors.good
-        ConnectionState.Connecting -> "Connecting…" to RideTheme.colors.warn
-        ConnectionState.Disconnected -> "Offline" to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Text(
-        text = label.uppercase(),
-        color = color,
-        style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.padding(end = 16.dp),
-    )
 }

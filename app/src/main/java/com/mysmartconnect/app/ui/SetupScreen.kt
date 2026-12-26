@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,10 +27,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.mysmartconnect.app.ble.ConnectionState
 import com.mysmartconnect.app.ui.components.BulletNote
+import com.mysmartconnect.app.ui.components.ConnectionStatusPill
 import com.mysmartconnect.app.ui.components.Hairline
 import com.mysmartconnect.app.ui.components.InstrumentCard
 import com.mysmartconnect.app.ui.components.Overline
+import com.mysmartconnect.app.ui.components.RideButton
+import com.mysmartconnect.app.ui.components.RideOutlinedButton
+import com.mysmartconnect.app.ui.components.ScreenHeader
 import com.mysmartconnect.app.ui.theme.RideTheme
 
 private enum class DeleteConfirm(val title: String, val body: String) {
@@ -44,6 +47,7 @@ private enum class DeleteConfirm(val title: String, val body: String) {
 @Composable
 fun SetupScreen(
     lastBikeMac: String?,
+    connectionState: ConnectionState,
     tripRecordingEnabled: Boolean,
     parkingEnabled: Boolean,
     hasFineLocation: Boolean,
@@ -86,9 +90,17 @@ fun SetupScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "header") {
+            ScreenHeader(
+                title = "Setup",
+                subtitle = "Ride data, reliability & local privacy",
+                trailing = { ConnectionStatusPill(connectionState) },
+            )
+        }
+
         item(key = "ride_data") {
             InstrumentCard(accent = MaterialTheme.colorScheme.primary) {
                 Overline("Ride data")
@@ -98,7 +110,7 @@ fun SetupScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 ToggleRow(
                     title = "Record trips automatically",
@@ -106,9 +118,9 @@ fun SetupScreen(
                     checked = tripRecordingEnabled,
                     onCheckedChange = onTripRecordingToggle,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Hairline()
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 ToggleRow(
                     title = "Save parked location",
@@ -121,20 +133,20 @@ fun SetupScreen(
                     onCheckedChange = onParkingToggle,
                 )
                 if (parkingEnabled && !hasFineLocation) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = onGrantLocation) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    RideButton(onClick = onGrantLocation) {
                         Text("Allow precise location")
                     }
                 } else if (hasAnyLocation && !hasFineLocation) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(onClick = onGrantLocation) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    RideOutlinedButton(onClick = onGrantLocation) {
                         Text("Grant precise location")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Hairline()
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 BulletNote(
                     text = "Privacy: trips and parked spots are stored only in this phone's local database. " +
                         "The app has no INTERNET permission and never uploads, geocodes or shares data unless you tap Share.",
@@ -146,21 +158,21 @@ fun SetupScreen(
         item(key = "delete_actions") {
             InstrumentCard {
                 Overline("Delete local data")
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    RideOutlinedButton(
                         onClick = { confirm = DeleteConfirm.TRIPS },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Delete trip history", color = RideTheme.colors.bad)
                     }
-                    OutlinedButton(
+                    RideOutlinedButton(
                         onClick = { confirm = DeleteConfirm.PARKED },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Delete parked locations", color = RideTheme.colors.bad)
                     }
-                    OutlinedButton(
+                    RideOutlinedButton(
                         onClick = { confirm = DeleteConfirm.ALL },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -179,8 +191,8 @@ fun SetupScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BulletNote(
                         text = "1. App Info → ⋮ → Allow restricted settings (needed on Android 13+ for Notification Access on a sideloaded APK).",
                         tint = MaterialTheme.colorScheme.primary,
@@ -207,7 +219,7 @@ fun SetupScreen(
 
         item(key = "shortcuts") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                RideButton(
                     onClick = {
                         context.startActivity(
                             Intent(
@@ -220,13 +232,13 @@ fun SetupScreen(
                 ) {
                     Text("Open MySmartConnect App Info")
                 }
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Open Bluetooth Settings")
                 }
-                OutlinedButton(
+                RideOutlinedButton(
                     onClick = {
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
@@ -248,8 +260,8 @@ fun SetupScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (lastBikeMac != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(onClick = onForgetBike) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    RideOutlinedButton(onClick = onForgetBike) {
                         Text("Forget saved bike")
                     }
                 }
