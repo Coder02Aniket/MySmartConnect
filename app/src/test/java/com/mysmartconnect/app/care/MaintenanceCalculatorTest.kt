@@ -83,7 +83,7 @@ class MaintenanceCalculatorTest {
         val byKm = MaintenanceCalculator.evaluate(
             chain,
             record(atMs = now - 5 * dayMs, odo = 1000.0),
-            currentOdometerKm = 1590.0,
+            currentOdometerKm = 1410.0,
             nowMs = now,
         )
         assertEquals(MaintenanceUrgency.DUE_SOON, byKm.urgency)

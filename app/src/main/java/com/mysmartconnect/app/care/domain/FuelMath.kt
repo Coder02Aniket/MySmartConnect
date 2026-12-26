@@ -46,7 +46,7 @@ object FuelMath {
     fun summarize(fills: List<FuelFill>): FuelSummary {
         val sorted = fills
             .filter { it.odometerKm.isFinite() && it.odometerKm >= 0.0 }
-            .sortedWith(compareBy<FuelFill>({ it.odometerKm }, { it.atMs }, { it.id }))
+            .sortedWith(compareBy<FuelFill>({ it.atMs }, { it.odometerKm }, { it.id }))
 
         var totalLitres = 0.0
         var pricedEntries = 0

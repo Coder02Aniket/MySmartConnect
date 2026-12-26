@@ -124,9 +124,9 @@ class FuelMathTest {
     @Test
     fun ignoresDecreasingOrDuplicateOdometerPairs() {
         val decreasing = listOf(
-            fill(1000.0, 10.0),
-            fill(1300.0, 10.0),
-            fill(1200.0, 10.0),
+            fill(1000.0, 10.0, atMs = 1L),
+            fill(1300.0, 10.0, atMs = 2L),
+            fill(1200.0, 10.0, atMs = 3L),
         )
         val summary = FuelMath.summarize(decreasing)
         assertEquals(30.0, summary.latestKmPerLitre!!, 1e-9)

@@ -243,7 +243,7 @@ class AlertParserTest {
             allEnabled,
         )
         assertNotNull(event)
-        assertEquals("SMS CHRISTOPHERJ", event!!.bannerText)
+        assertEquals("SMS CHRISTOPHER J", event!!.bannerText)
         assertEquals(17, event.bannerText.length)
     }
 
@@ -342,7 +342,7 @@ class AlertParserTest {
         assertEquals("SMS ALICE", AlertParser.formatBanner("SMS", "Alice"))
         assertEquals("WA", AlertParser.formatBanner("WA", "   "))
         assertEquals("SMS", AlertParser.formatBanner("sms", ""))
-        assertEquals("SMS CHRISTOPHERJ", AlertParser.formatBanner("SMS", "Christopher Johnson"))
+        assertEquals("SMS CHRISTOPHER J", AlertParser.formatBanner("SMS", "Christopher Johnson"))
         assertEquals(17, AlertParser.formatBanner("SMS", "Christopher Johnson").length)
         assertEquals("LONG PREFIX XY", AlertParser.formatBanner("long prefix", "xyz", 14))
         assertEquals("AB", AlertParser.formatBanner("AB", "CD", 2))
