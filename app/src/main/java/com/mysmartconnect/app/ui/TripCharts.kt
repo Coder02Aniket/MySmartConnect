@@ -150,15 +150,9 @@ fun TimelineChartCard(
             fun yOf(value: Float): Float =
                 top + (1f - ((value - minV) / range).coerceIn(0f, 1f)) * plotH
 
-            // Horizontal + vertical grid
+            // Vertical grid is shared by every panel; horizontal grid and y-axis labels
+            // depend on the metric. Gear panels list every gear (N, 1..5) explicitly.
             for (i in 0..2) {
-                val y = top + plotH * i / 2f
-                drawLine(
-                    color = gridColor,
-                    start = Offset(left, y),
-                    end = Offset(left + plotW, y),
-                    strokeWidth = 1.dp.toPx(),
-                )
                 val x = left + plotW * i / 2f
                 drawLine(
                     color = gridColor,
@@ -168,19 +162,48 @@ fun TimelineChartCard(
                 )
             }
 
-            // Y-axis labels (top / middle / bottom)
-            val midV = (minV + maxV) / 2f
-            val yLabels = listOf(
-                formatAxisValue(maxV, first) to top,
-                formatAxisValue(midV, first) to (top + plotH / 2f),
-                formatAxisValue(minV, first) to (top + plotH),
-            )
-            for ((text, centerY) in yLabels) {
-                val layout = textMeasurer.measure(text, axisStyle)
-                drawText(
-                    textLayoutResult = layout,
-                    topLeft = Offset(left - 6.dp.toPx() - layout.size.width, centerY - layout.size.height / 2f),
+            if (first.key == "gear") {
+                for (gear in 0..5) {
+                    val y = yOf(gear.toFloat())
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(left, y),
+                        end = Offset(left + plotW, y),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                    val label = if (gear == 0) "N" else gear.toString()
+                    val layout = textMeasurer.measure(label, axisStyle)
+                    drawText(
+                        textLayoutResult = layout,
+                        topLeft = Offset(
+                            left - 6.dp.toPx() - layout.size.width,
+                            y - layout.size.height / 2f,
+                        ),
+                    )
+                }
+            } else {
+                for (i in 0..2) {
+                    val y = top + plotH * i / 2f
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(left, y),
+                        end = Offset(left + plotW, y),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+                val midV = (minV + maxV) / 2f
+                val yLabels = listOf(
+                    formatAxisValue(maxV, first) to top,
+                    formatAxisValue(midV, first) to (top + plotH / 2f),
+                    formatAxisValue(minV, first) to (top + plotH),
                 )
+                for ((text, centerY) in yLabels) {
+                    val layout = textMeasurer.measure(text, axisStyle)
+                    drawText(
+                        textLayoutResult = layout,
+                        topLeft = Offset(left - 6.dp.toPx() - layout.size.width, centerY - layout.size.height / 2f),
+                    )
+                }
             }
 
             // X-axis labels (start / middle / end)

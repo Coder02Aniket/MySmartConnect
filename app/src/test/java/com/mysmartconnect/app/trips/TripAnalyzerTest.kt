@@ -103,6 +103,12 @@ class TripAnalyzerTest {
         assertEquals(8_000L, summary.gear.totalKnownMs)
         assertEquals(50f, summary.gear.neutralPercent, 0.01f)
         assertEquals(37.5f, summary.gear.percentFor(3), 0.01f)
+        // The gear chart must list every gear, including gears never used on this ride.
+        assertEquals(listOf("N", "1", "2", "3", "4", "5"), summary.gear.bins.map { it.label })
+        assertEquals(0L, summary.gear.bins[1].timeMs)
+        assertEquals(0L, summary.gear.bins[2].timeMs)
+        assertEquals(0L, summary.gear.bins[5].timeMs)
+        assertEquals(0f, summary.gear.percentFor(1), 0.001f)
 
         // RPM: bins are time-weighted; 5200 RPM is the max and only 1 s above 5000
         assertEquals(5200, summary.rpmMax)

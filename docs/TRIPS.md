@@ -75,7 +75,9 @@ trip window; warm-up may include pre-roll samples.
   step) plus the cluster's average mileage as a reference. The cluster does not expose litres, so
   the app never fabricates an L or km/L consumption figure. A missing drop/equal reading sets
   `FUEL_NO_DROP`.
-- **Gear**: time per gear index (0 = N, 1..5) and neutral share.
+- **Gear**: time per gear index (0 = N, 1..5) and neutral share. The gear timeline chart
+  labels every gear (N, 1..5) on its axis, and the gear usage bars always list all six gears,
+  including gears with zero recorded time.
 - **RPM**: 500 RPM bins (20 bins + 10000+ overflow), peak RPM, time ≥ 5000 RPM.
 - **Throttle**: 10 % bins, average and time ≥ 80 %.
 - **Quality flags**: partial start, speed-estimated distance, clock fallback, merged gap, unknown

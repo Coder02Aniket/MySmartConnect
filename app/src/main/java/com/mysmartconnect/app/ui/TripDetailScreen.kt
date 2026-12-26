@@ -420,14 +420,13 @@ private fun QualityNotesCard(summary: TripSummary) {
 
 @Composable
 private fun GearBars(usage: GearUsage) {
-    val bins = usage.bins.ifEmpty {
-        listOf("N", "1", "2", "3", "4", "5").mapIndexed { index, label ->
-            HistogramBin(
-                label = label,
-                timeMs = usage.gearTimeMs.getOrNull(index) ?: 0L,
-                percent = usage.percentFor(index),
-            )
-        }
+    // Always render the full gear set (N, 1..5), including gears with zero recorded time.
+    val bins = (0..5).map { index ->
+        HistogramBin(
+            label = if (index == 0) "N" else index.toString(),
+            timeMs = usage.gearTimeMs.getOrNull(index) ?: 0L,
+            percent = usage.percentFor(index),
+        )
     }
     HistogramBars(bins = bins, accent = RideTheme.colors.chartGear)
 }
