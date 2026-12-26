@@ -1,6 +1,6 @@
-# Vehicle Hero Images & Licensing
+# Vehicle Hero Images
 
-This document describes how MySmartConnect handles vehicle hero images on the Home screen and details the bundled image assets and open-source licensing.
+This document describes how MySmartConnect handles vehicle hero images on the Home screen and details the bundled offline vehicle assets.
 
 ---
 
@@ -10,29 +10,23 @@ MySmartConnect displays a dynamic hero image on the Home dashboard representing 
 
 Key design principles:
 - **100% Offline & Private:** No vehicle images are ever fetched over the network at runtime. All assets are statically bundled inside `app/src/main/res/drawable-nodpi/`.
-- **Automatic Detection:** When a Bluetooth device connects, `VehicleCatalog.fromDeviceName` inspects the advertised device name for model keywords (e.g., `Ronin`, `Apache`, `Raider`, `NTORQ`, `Jupiter`, `Radeon`) to automatically select the matching vehicle profile.
-- **Manual Vehicle Override:** In Setup / Settings, riders can manually select a specific vehicle profile to override auto-detection.
-- **Generic Fallback:** Non-TVS or unrecognized motorcycles fall back to a generic motorcycle profile (`KEY_GENERIC` / `vehicle_generic.jpg`).
+- **Clean Transparent Studio Cutouts:** Every vehicle image is a normalized 960×480 (2:1) transparent WebP studio product cutout sourced directly from `tvsmotor.com`, with zero background clutter, framed consistently across light and dark themes.
+- **Automatic Detection:** When a Bluetooth device connects, `VehicleCatalog.fromDeviceName` inspects the advertised device name for model keywords (`Ronin`, `Apache`, `Raider`, `NTORQ`, `Jupiter`, `Radeon`) to automatically select the matching vehicle profile.
+- **Manual Vehicle Override:** In **Setup → Vehicle image**, riders can manually lock a specific vehicle profile or leave it on **Auto** to follow the last connected bike.
+- **Generic Fallback:** Non-TVS or unrecognized motorcycles fall back to the generic motorcycle profile (`KEY_GENERIC` / `vehicle_generic.webp`).
 
 ---
 
 ## Bundled Vehicle Image Catalog
 
-| Asset Path | Catalog Key (`VehicleCatalog`) | Profile Display Name | Asset Type / License |
+| Asset Path | Catalog Key (`VehicleCatalog`) | Profile Display Name | Source |
 |---|---|---|---|
-| `app/src/main/res/drawable-nodpi/ronin_hero.png` | `tvs_ronin` & `tvs_smartxonnect` | TVS Ronin / TVS SmartXonnect | Custom transparent illustration created for the repository |
-| `app/src/main/res/drawable-nodpi/vehicle_tvs_apache.jpg` | `tvs_apache` | TVS Apache | Open Creative Commons photo |
-| `app/src/main/res/drawable-nodpi/vehicle_tvs_raider.jpg` | `tvs_raider` | TVS Raider | Open Creative Commons photo |
-| `app/src/main/res/drawable-nodpi/vehicle_tvs_ntorq.jpg` | `tvs_ntorq` | TVS NTORQ | Open Creative Commons photo |
-| `app/src/main/res/drawable-nodpi/vehicle_tvs_jupiter.jpg` | `tvs_jupiter` | TVS Jupiter | Open Creative Commons photo |
-| `app/src/main/res/drawable-nodpi/vehicle_tvs_radeon.jpg` | `tvs_radeon` | TVS Radeon | Open Creative Commons photo |
-| `app/src/main/res/drawable-nodpi/vehicle_generic.jpg` | `generic` | Motorcycle (Fallback) | Open Creative Commons photo |
+| `app/src/main/res/drawable-nodpi/vehicle_tvs_ronin.webp` | `tvs_ronin` & `tvs_smartxonnect` | TVS Ronin / TVS SmartXonnect | Official TVS Motor product studio cutout (`tvsmotor.com`) |
+| `app/src/main/res/drawable-nodpi/vehicle_tvs_apache.webp` | `tvs_apache` | TVS Apache | Official TVS Motor product studio cutout (`tvsmotor.com`) |
+| `app/src/main/res/drawable-nodpi/vehicle_tvs_raider.webp` | `tvs_raider` | TVS Raider | Official TVS Motor product studio cutout (`tvsmotor.com`) |
+| `app/src/main/res/drawable-nodpi/vehicle_tvs_ntorq.webp` | `tvs_ntorq` | TVS NTORQ | Official TVS Motor product studio cutout (`tvsmotor.com`) |
+| `app/src/main/res/drawable-nodpi/vehicle_tvs_jupiter.webp` | `tvs_jupiter` | TVS Jupiter | Official TVS Motor product studio cutout (`tvsmotor.com`) |
+| `app/src/main/res/drawable-nodpi/vehicle_tvs_radeon.webp` | `tvs_radeon` | TVS Radeon | Official TVS Motor product studio cutout (`tvsmotor.com`) |
+| `app/src/main/res/drawable-nodpi/vehicle_generic.webp` | `generic` | Motorcycle (Fallback) | Official TVS Motor studio cutout (`tvsmotor.com`) |
 
----
-
-## Licensing Information
-
-- `ronin_hero.png`: Custom original vector illustration created specifically for MySmartConnect.
-- Bundled motorcycle photography assets: Sourced under open Creative Commons licenses. Full text for these licenses is archived inside the application assets at:
-  - `app/src/main/assets/licenses/LICENSE-CC-BY-4.0.txt` (Creative Commons Attribution 4.0 International)
-  - `app/src/main/assets/licenses/LICENSE-CC-BY-SA-4.0.txt` (Creative Commons Attribution-ShareAlike 4.0 International)
+All product images remain the trademark and visual property of TVS Motor Company and are bundled solely for personal offline companion display on the rider's own device.
