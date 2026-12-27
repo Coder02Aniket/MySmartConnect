@@ -213,7 +213,7 @@ private fun TripDetailContent(
 
         if (chartGroups.isNotEmpty()) {
             item(key = "charts_header") {
-                SectionHeader("Ride timeline", "Shared elapsed-time axis · gaps break the line")
+                SectionHeader("Ride timeline", "Shared elapsed-time axis · tap any chart to inspect values")
             }
             items(chartGroups.size, key = { idx -> "chart_$idx" }) { idx ->
                 TimelineChartCard(panels = chartGroups[idx])
